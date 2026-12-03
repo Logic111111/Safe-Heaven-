@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Safe Heaven · Live location</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+  <link rel="stylesheet" href="app.css">
+  <link rel="icon" href="data:,">
+</head>
+<body>
+<main>
+  <header class="brand">
+    <svg viewBox="30 24 48 60" aria-hidden="true"><path fill="#F2789F" d="M54,24 L78,32 L78,52 C78,68 67,78 54,84 C41,78 30,68 30,52 L30,32 Z"/><path fill="#170F1F" d="M54,38 L68,50 L64,50 L64,64 L44,64 L44,50 L40,50 Z"/><path fill="#B9A3F5" d="M50,64 L50,55 L58,55 L58,64 Z"/></svg>
+    <div><b>Safe Heaven</b><br><span>Live location</span></div>
+  </header>
+
+  <section id="hero" class="card hero" aria-live="polite">
+    <span id="badge" class="pill">SOS ACTIVE</span>
+    <h1 id="headline">Loading…</h1>
+    <div id="sub" class="muted"></div>
+    <div id="plate" class="hidden" style="margin-top:10px"><span class="pill gold" id="plateText"></span></div>
+  </section>
+
+  <div id="map" role="img" aria-label="Map of her latest location"></div>
+
+  <section id="actions" class="card hidden">
+    <div class="row">
+      <a id="gmaps" class="btn" target="_blank" rel="noopener">Directions to her</a>
+      <a class="btn ghost" href="tel:119">Call police 119</a>
+    </div>
+    <p id="updated" class="muted" style="margin:10px 0 0"></p>
+  </section>
+
+  <section id="coming" class="card hidden">
+    <h2>I'm going to help</h2>
+    <p class="muted" style="margin-top:0">Tell her you're on the way. It shows on her phone straight away.</p>
+    <form id="omw" class="row">
+      <input id="omwName" maxlength="40" placeholder="Your name (e.g. Amma)" aria-label="Your name" required style="flex:1 1 200px">
+      <button id="omwBtn" type="submit">I'm on my way</button>
+    </form>
+    <p id="omwNote" class="muted" style="margin-bottom:0"></p>
+  </section>
+
+  <section id="helpers" class="card hidden">
+    <h2>Help on the way</h2>
+    <ul id="helperList" class="list"></ul>
+  </section>
+
+  <section id="havens" class="card hidden">
+    <h2>Safe havens alerted</h2>
+    <ul id="havenList" class="list"></ul>
+  </section>
+
+  <p class="muted center">This page updates by itself. Location sharing stops when she says she is safe.</p>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+<script src="config.js"></script>
+<script>
+  const alertId = new URLSearchParams(location.search).get("a") || "";
+  const $ = (id) => document.getElementById(id);
+  const map = L.map("map", { zoomControl: false }).setView([7.8731, 80.7718], 7);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: "&copy; OpenStreetMap contributors",
+  }).addTo(map);
+  const trail = L.polyline([], { color: "#F2789F", weight: 5, opacity: 0.9 }).addTo(map);
+  const me = L.circleMarker([0, 0], { radius: 9, color: "#fff", weight: 3, fillColor: "#F2789F", fillOpacity: 1 });
+  let fitted = false;
+  let stopped = false;
+
+  function ago(iso) {
+    const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+    if (s < 60) return s + " s ago";
+    if (s < 3600) return Math.floor(s / 60) + " min ago";
+    return Math.floor(s / 3600) + " h " + Math.floor((s % 3600) / 60) + " min ago";
+  }
+
+  function fill(list, items) {
+    list.replaceChildren(...items.map(([left, right]) => {
+      const li = document.createElement("li");
+      const a = document.createElement("span"); a.textContent = left;
+      const b = document.createElement("span"); b.className = "muted"; b.textContent = right;
+      li.append(a, b);
+      return li;
+    }));
+  }
+
+  async function call(body) {
+    const res = await fetch(window.SH_API + "/track", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    return { status: res.status, data: await res.json().catch(() => ({})) };
+  }
+
+  async function refresh() {
+    if (stopped) return;
+    let r;
+    try { r = await call({ alert: alertId }); } catch (e) { $("sub").textContent = "Can't reach Safe Heaven right now. Retrying…"; return; }
+    if (r.status === 404) {
+      stopped = true;
+      $("badge").classList.add("hidden");
+      $("headline").textContent = "This link isn't valid";
+      $("sub").textContent = "It may be mistyped, or the alert no longer exists.";
+      return;
+    }
+    const d = r.data;
+    if (d.status === "resolved") {
+      stopped = true;
+      $("hero").classList.add("safe");
+      $("badge").textContent = "SAFE"; $("badge").className = "pill mint";
+      $("headline").textContent = d.name + " is safe now";
+      $("sub").textContent = "She ended the alert. Location sharing has stopped. Thank you for looking out for her.";
+      ["actions", "coming", "helpers", "havens"].forEach((id) => $(id).classList.add("hidden"));
+      $("map").classList.add("hidden");
+      return;
+    }
+    $("headline").textContent = d.name + " needs help";
+    $("sub").textContent = "SOS sent " + ago(d.started_at) + ".";
+    if (d.plate) { $("plate").classList.remove("hidden"); $("plateText").textContent = "Vehicle " + d.plate; }
+    $("coming").classList.remove("hidden");
+
+    const pts = (d.points || []).slice().reverse().map((p) => [p.lat, p.lon]).filter(([a, b]) => a || b);
+    if (pts.length) {
+      const last = pts[pts.length - 1];
+      trail.setLatLngs(pts);
+      me.setLatLng(last).addTo(map);
+      if (!fitted) { map.setView(last, 16); fitted = true; } else map.panTo(last);
+      $("actions").classList.remove("hidden");
+      $("gmaps").href = "https://www.google.com/maps/dir/?api=1&destination=" + last[0] + "," + last[1];
+      $("updated").textContent = "Last position " + ago(d.points[0].t) + (d.points[0].acc ? " · accurate to about " + Math.round(d.points[0].acc) + " m" : "");
+    } else {
+      $("sub").textContent += " Waiting for her first location…";
+    }
+
+    const helpers = (d.responders || []).map((x) => [x.kind === "haven" ? x.name + " (safe haven)" : x.name, ago(x.at)]);
+    $("helpers").classList.toggle("hidden", !helpers.length);
+    fill($("helperList"), helpers);
+
+    const havens = (d.havens || []).map((h) => [h.name, (h.status === "acknowledged" ? "coming · " : "") + h.distance_m + " m away"]);
+    $("havens").classList.toggle("hidden", !havens.length);
+    fill($("havenList"), havens);
+  }
+
+  $("omw").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = $("omwName").value.trim();
+    if (!name) return;
+    $("omwBtn").disabled = true;
+    try {
+      const r = await call({ alert: alertId, on_my_way: name });
+      $("omwNote").textContent = r.status === 200 ? "Sent. She can see that you're coming." : "Couldn't send (" + (r.data.error || r.status) + ").";
+      if (r.status === 200) refresh();
+    } catch (err) {
+      $("omwNote").textContent = "No connection. Try again.";
+    }
+    $("omwBtn").disabled = false;
+  });
+
+  refresh();
+  setInterval(refresh, 5000);
+</script>
+</body>
+</html>
