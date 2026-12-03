@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Safe Heaven · Haven dashboard</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+  <link rel="stylesheet" href="app.css">
+  <link rel="icon" href="data:,">
+</head>
+<body>
+<main>
+  <header class="brand">
+    <svg viewBox="30 24 48 60" aria-hidden="true"><path fill="#F2789F" d="M54,24 L78,32 L78,52 C78,68 67,78 54,84 C41,78 30,68 30,52 L30,32 Z"/><path fill="#170F1F" d="M54,38 L68,50 L64,50 L64,64 L44,64 L44,50 L40,50 Z"/><path fill="#B9A3F5" d="M50,64 L50,55 L58,55 L58,64 Z"/></svg>
+    <div><b>Safe Heaven</b><br><span id="who">Safe haven dashboard</span></div>
+  </header>
+
+  <section id="login" class="card">
+    <h1>Safe haven sign in</h1>
+    <p class="muted">Enter the access code for your shop, pharmacy or station.</p>
+    <form id="loginForm" class="row">
+      <input id="code" maxlength="12" autocomplete="off" autocapitalize="characters" placeholder="e.g. 3F9A0C7E1B42" aria-label="Haven code" required style="flex:1 1 200px; text-transform:uppercase">
+      <button type="submit">Sign in</button>
+    </form>
+    <p id="loginNote" class="muted" style="margin-bottom:0"></p>
+  </section>
+
+  <div id="board" class="hidden">
+    <section class="card" aria-live="polite">
+      <div class="row" style="justify-content:space-between; align-items:center">
+        <div>
+          <h1 id="havenName" style="margin:0"></h1>
+          <div id="summary" class="muted"></div>
+        </div>
+        <button id="logout" class="ghost" type="button">Sign out</button>
+      </div>
+    </section>
+    <div id="map" role="img" aria-label="Map of active alerts near this safe haven"></div>
+    <div id="alerts"></div>
+    <p class="muted center">Refreshes every 10 seconds. A sound plays when a new alert arrives.</p>
+  </div>
+</main>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+<script src="config.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let code = sessionStorage.getItem("haven_code") || "";
+  let map, havenDot, layers = L.layerGroup(), timer, selected = null, seen = new Set(), audio;
+
+  function ago(iso) {
+    const s = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 1000));
+    if (s < 60) return s + " s ago";
+    if (s < 3600) return Math.floor(s / 60) + " min ago";
+    return Math.floor(s / 3600) + " h " + Math.floor((s % 3600) / 60) + " min ago";
+  }
+
+  async function call(body) {
+    const res = await fetch(window.SH_API + "/haven", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+    });
+    return { status: res.status, data: await res.json().catch(() => ({})) };
+  }
+
+  function chime() {
+    try {
+      audio ??= new AudioContext();
+      [0, 0.25].forEach((t) => {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.frequency.value = 880; g.gain.value = 0.15;
+        o.connect(g).connect(audio.destination);
+        o.start(audio.currentTime + t); o.stop(audio.currentTime + t + 0.18);
+      });
+    } catch (e) { /* sound is optional */ }
+  }
+
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function render(d) {
+    $("havenName").textContent = d.haven.name;
+    $("who").textContent = d.haven.name;
+    const n = d.alerts.length;
+    $("summary").textContent = n ? n + " active alert" + (n > 1 ? "s" : "") + " near you" : "No active alerts near you right now.";
+
+    if (!map) {
+      map = L.map("map", { zoomControl: false }).setView([d.haven.lat, d.haven.lon], 15);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(map);
+      havenDot = L.circleMarker([d.haven.lat, d.haven.lon], { radius: 9, color: "#fff", weight: 3, fillColor: "#B9A3F5", fillOpacity: 1 })
+        .bindTooltip("You are here").addTo(map);
+      layers.addTo(map);
+    }
+    layers.clearLayers();
+
+    let fresh = false;
+    const list = d.alerts.map((a) => {
+      if (!seen.has(a.alert_id)) { seen.add(a.alert_id); fresh = true; }
+      const pts = a.points.slice().reverse().map((p) => [p.lat, p.lon]).filter(([x, y]) => x || y);
+      if (pts.length) {
+        L.polyline(pts, { color: "#F2789F", weight: 4, opacity: 0.85 }).addTo(layers);
+        L.circleMarker(pts[pts.length - 1], { radius: 9, color: "#fff", weight: 3, fillColor: "#F2789F", fillOpacity: 1 })
+          .bindTooltip(el("span", null, a.name)).addTo(layers); // text node: Leaflet renders string tooltips as HTML
+      }
+      const card = el("section", "card alert-card" + (selected === a.alert_id ? " selected" : ""));
+      card.append(el("span", a.accepted ? "pill mint" : "pill", a.accepted ? "YOU'RE HELPING" : "NEEDS HELP"));
+      card.append(el("h2", null, a.name + " · " + a.distance_m + " m away"));
+      card.append(el("div", "muted", "SOS " + ago(a.started_at) + (a.plate ? " · vehicle " + a.plate : "") +
+        (a.points[0] ? " · last seen " + ago(a.points[0].t) : " · waiting for location")));
+      const others = a.responders.map((r) => r.name).join(", ");
+      if (others) card.append(el("div", "muted", "Also coming: " + others));
+      const row = el("div", "row");
+      row.style.marginTop = "12px";
+      if (!a.accepted) {
+        const accept = el("button", null, "Accept: we're helping");
+        accept.onclick = async (ev) => {
+          ev.stopPropagation(); accept.disabled = true;
+          const r = await call({ code, accept: a.alert_id }).catch(() => ({ status: 0 }));
+          if (r.status !== 200) { accept.disabled = false; accept.textContent = "Couldn't send, try again"; } else refresh();
+        };
+        row.append(accept);
+      }
+      if (pts.length) {
+        const last = pts[pts.length - 1];
+        const dir = el("a", "btn ghost", "Directions");
+        dir.href = "https://www.google.com/maps/dir/?api=1&destination=" + last[0] + "," + last[1];
+        dir.target = "_blank"; dir.rel = "noopener";
+        dir.onclick = (ev) => ev.stopPropagation();
+        row.append(dir);
+      }
+      row.append(Object.assign(el("a", "btn ghost", "Call police 119"), { href: "tel:119" }));
+      card.append(row);
+      card.onclick = () => { selected = a.alert_id; if (pts.length) map.setView(pts[pts.length - 1], 17); render(d); };
+      return card;
+    });
+    $("alerts").replaceChildren(...list);
+    if (fresh) { chime(); document.title = "(!) New alert · Safe Heaven"; } else document.title = "Safe Heaven · Haven dashboard";
+  }
+
+  async function refresh() {
+    let r;
+    try { r = await call({ code }); } catch (e) { $("summary").textContent = "Can't reach Safe Heaven. Retrying…"; return; }
+    if (r.status === 403) { signOut("That code didn't work. Check it and try again."); return; }
+    if (r.status !== 200) { $("summary").textContent = "Something went wrong (" + r.status + "). Retrying…"; return; }
+    $("login").classList.add("hidden");
+    $("board").classList.remove("hidden");
+    render(r.data);
+    map.invalidateSize();
+  }
+
+  function start() {
+    clearInterval(timer);
+    refresh();
+    timer = setInterval(refresh, 10000);
+  }
+
+  function signOut(msg) {
+    clearInterval(timer);
+    sessionStorage.removeItem("haven_code");
+    code = "";
+    $("board").classList.add("hidden");
+    $("login").classList.remove("hidden");
+    $("loginNote").textContent = msg || "";
+  }
+
+  $("loginForm").addEventListener("submit", (e) => {
+    e.preventDefault();
+    code = $("code").value.trim().toUpperCase();
+    sessionStorage.setItem("haven_code", code);
+    chime(); // unlocks sound for later alerts (browsers need a tap first)
+    start();
+  });
+  $("logout").addEventListener("click", () => signOut());
+  if (code) start();
+</script>
+</body>
+</html>
