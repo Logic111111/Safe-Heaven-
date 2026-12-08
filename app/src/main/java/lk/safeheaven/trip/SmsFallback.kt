@@ -1,20 +1,25 @@
 package lk.safeheaven.trip
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.telephony.SmsManager
+import android.telephony.SubscriptionManager
 import lk.safeheaven.BuildConfig
+import lk.safeheaven.core.SmsRetry
 import lk.safeheaven.data.AlertLog
 import lk.safeheaven.data.Prefs
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Texts every trusted contact straight from this phone's SIM (no server or SMS gateway needed) and
- * records each contact's result in [AlertLog] via [SmsSentReceiver].
+ * Texts every trusted contact straight from this phone's SIM (no internet, server or SMS gateway needed)
+ * and records each contact's result in [AlertLog] via [SmsSentReceiver]: sent, delivered, or failed.
+ * Failed texts are sent again by [retryDue] when signal comes back.
  */
 object SmsFallback {
     private val requestCodes = AtomicInteger((System.currentTimeMillis() and 0xFFFFFF).toInt())
@@ -29,33 +34,86 @@ object SmsFallback {
     /** Logs the alert as [kind], texts [body] to all contacts and returns the log entry id. */
     fun text(context: Context, kind: String, body: String, lat: Double?, lon: Double?): String {
         val contacts = Prefs.get(context).contacts
-        val id = AlertLog.add(context, kind, lat, lon, contacts)
-        if (context.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
-            contacts.forEach { AlertLog.setContact(context, id, it.phone, "Failed: SMS permission off") }
-            TripBus.log("SMS skipped: SEND_SMS not granted")
-            return id
-        }
-        val sms = if (android.os.Build.VERSION.SDK_INT >= 31) {
-            context.getSystemService(SmsManager::class.java)
-        } else {
-            @Suppress("DEPRECATION") SmsManager.getDefault()
-        }
-        for (c in contacts) {
-            runCatching {
-                val parts = sms.divideMessage(body)
-                val sent = PendingIntent.getBroadcast(
-                    context, requestCodes.incrementAndGet(),
-                    Intent(context, SmsSentReceiver::class.java)
-                        .putExtra(SmsSentReceiver.EXTRA_LOG, id).putExtra(SmsSentReceiver.EXTRA_PHONE, c.phone),
-                    PendingIntent.FLAG_IMMUTABLE,
-                )
-                sms.sendMultipartTextMessage(c.phone, null, parts, ArrayList(List(parts.size) { sent }), null)
-                TripBus.log("SMS queued to ${c.name}")
-            }.onFailure {
-                AlertLog.setContact(context, id, c.phone, "Failed: ${it.message ?: "couldn't send"}")
-                TripBus.log("SMS to ${c.name} failed: ${it.message}")
+        val id = AlertLog.add(context, kind, lat, lon, contacts, body)
+        contacts.forEach { send(context, id, it.name, it.phone, body) }
+        return id
+    }
+
+    /**
+     * Sends again every text that failed (no signal, radio off, or no answer from the radio) once its
+     * retry gap has passed. Called every 30 s by the always-on guard, so texts go out as soon as the
+     * phone has signal again, even with the app closed.
+     */
+    fun retryDue(context: Context) {
+        val now = System.currentTimeMillis()
+        for (e in AlertLog.entries.value) {
+            val body = e.body ?: continue
+            for (c in e.contacts) {
+                val failed = c.status.startsWith("Failed")
+                if (!SmsRetry.due(failed, c.status == AlertLog.SENDING, c.attempts, c.lastTryMs, e.timeMs, now)) continue
+                TripBus.log("SMS retry ${c.attempts + 1} to ${c.name} (${e.kind})")
+                AlertLog.markSending(context, e.id, c.phone)
+                send(context, e.id, c.name, c.phone, body)
             }
         }
-        return id
+    }
+
+    private fun send(context: Context, logId: String, name: String, phone: String, body: String) {
+        if (context.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+            AlertLog.setContact(context, logId, phone, "Failed: SMS permission off")
+            TripBus.log("SMS skipped: SEND_SMS not granted")
+            return
+        }
+        runCatching {
+            val sms = smsManager(context)
+            val parts = sms.divideMessage(body)
+            val sent = PendingIntent.getBroadcast(
+                context, requestCodes.incrementAndGet(), report(context, logId, phone, SmsSentReceiver.SENT),
+                PendingIntent.FLAG_IMMUTABLE,
+            )
+            // Mutable so the radio can attach the carrier's status report (the "pdu" extra).
+            val delivered = PendingIntent.getBroadcast(
+                context, requestCodes.incrementAndGet(), report(context, logId, phone, SmsSentReceiver.DELIVERED),
+                PendingIntent.FLAG_MUTABLE,
+            )
+            sms.sendMultipartTextMessage(
+                phone, null, parts, ArrayList(List(parts.size) { sent }), ArrayList(List(parts.size) { delivered }),
+            )
+            TripBus.log("SMS queued to $name (${parts.size} part(s))")
+        }.onFailure {
+            AlertLog.setContact(context, logId, phone, "Failed: ${it.message ?: "couldn't send"}")
+            TripBus.log("SMS to $name failed: ${it.message}")
+        }
+    }
+
+    private fun report(context: Context, logId: String, phone: String, what: String) =
+        Intent(context, SmsSentReceiver::class.java).setAction(what)
+            .putExtra(SmsSentReceiver.EXTRA_LOG, logId).putExtra(SmsSentReceiver.EXTRA_PHONE, phone)
+
+    /**
+     * The SIM to text from. On dual-SIM phones set to "ask every time" there is no default SMS SIM, and a
+     * background text to the system default would fail, so fall back to the default data SIM, then the first
+     * active SIM.
+     */
+    private fun smsManager(context: Context): SmsManager {
+        val invalid = SubscriptionManager.INVALID_SUBSCRIPTION_ID
+        val subId = SmsManager.getDefaultSmsSubscriptionId().takeIf { it != invalid }
+            ?: SubscriptionManager.getDefaultSubscriptionId().takeIf { it != invalid }
+            ?: firstActiveSim(context)
+        return if (Build.VERSION.SDK_INT >= 31) {
+            val base = context.getSystemService(SmsManager::class.java)
+            if (subId != null) base.createForSubscriptionId(subId) else base
+        } else {
+            @Suppress("DEPRECATION")
+            if (subId != null) SmsManager.getSmsManagerForSubscriptionId(subId) else SmsManager.getDefault()
+        }
+    }
+
+    @SuppressLint("MissingPermission") // checked just below; without it Android will not list the SIMs
+    private fun firstActiveSim(context: Context): Int? {
+        if (context.checkSelfPermission(Manifest.permission.READ_PHONE_STATE) != PackageManager.PERMISSION_GRANTED) return null
+        return runCatching {
+            context.getSystemService(SubscriptionManager::class.java)?.activeSubscriptionInfoList?.firstOrNull()?.subscriptionId
+        }.getOrNull()
     }
 }
