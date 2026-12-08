@@ -23,6 +23,9 @@ import lk.safeheaven.core.ArrivalCheck
 import lk.safeheaven.core.PanicEvent
 import lk.safeheaven.core.PanicState
 import lk.safeheaven.core.PanicStateMachine
+import lk.safeheaven.core.Fix
+import lk.safeheaven.core.LatLng
+import lk.safeheaven.core.Navigator
 import lk.safeheaven.core.TripWatcher
 import lk.safeheaven.data.Prefs
 import lk.safeheaven.net.SupabaseApi
@@ -34,8 +37,9 @@ import lk.safeheaven.safety.SafetyCheckActivity
  * Foreground service (types: location | microphone | connectedDevice) hosting the trip.
  *
  * Android 14 rule: a microphone-type foreground service cannot be started from the background, so
- * [start] must be called while the app is on screen at trip start. The notification is deliberately
- * bland ("Sync running") and never changes, including during panic.
+ * [start] must be called while the app is on screen at trip start. The notification shows route progress
+ * (distance, arrival time, next turn, route picture), is hidden on the lock screen, and keeps updating the same
+ * way during a silent alarm so nothing on screen gives the alarm away.
  */
 class TripService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -54,6 +58,8 @@ class TripService : Service() {
     private var tokenJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var triggeredByExpiry = false
+
+    override fun attachBaseContext(base: Context) = super.attachBaseContext(lk.safeheaven.ui.Lang.wrap(base))
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -175,6 +181,7 @@ class TripService : Service() {
         watchJob = scope.launch {
             LocationHub.fixes(this@TripService).collect { fix ->
                 TripBus.setFix(fix)
+                showProgress(s, fix)
                 if (machine.state != PanicState.TRIP_ACTIVE) return@collect
                 when (val v = w.onFix(fix)) {
                     TripWatcher.Verdict.Ok -> Unit
@@ -190,6 +197,30 @@ class TripService : Service() {
                 if (api.configured && api.isOnline()) runCatching { api.token() }
                 delay(10 * 60_000L)
             }
+        }
+    }
+
+    private var lastProgressMs = 0L
+
+    /** Route progress in the trip notification; runs the same before and during a silent alarm. */
+    private fun showProgress(s: TripSession, fix: Fix) {
+        val now = System.currentTimeMillis()
+        if (now - lastProgressMs < 4_000) return
+        lastProgressMs = now
+        val here = LatLng(fix.lat, fix.lon)
+        val p = Navigator.progress(s.route, here, s.maneuvers)
+        val title = getString(
+            R.string.nav_notif_title, NavDisplay.distance(this, p.remainingM),
+            NavDisplay.arrivalClock(this, Navigator.etaSeconds(p, s.etaSeconds)),
+        )
+        val next = p.next
+        val text = if (next == null) NavDisplay.instruction(this, null)
+        else getString(R.string.nav_in, NavDisplay.instruction(this, next), NavDisplay.distance(this, p.toNextM ?: 0.0))
+        runCatching {
+            getSystemService(NotificationManager::class.java).notify(
+                Notifications.ID_SYNC,
+                Notifications.tripProgress(this, title, text, p.doneFraction, NavDisplay.sketch(s.route, here, p.segment)),
+            )
         }
     }
 
@@ -259,16 +290,9 @@ class TripService : Service() {
     private fun stopPanic() {
         panic.stopAll()
         val s = TripBus.session.value
-        if (s?.alertId != null && api.configured) {
-            scope.launch(Dispatchers.IO) {
-                runCatching {
-                    api.postAlert(
-                        org.json.JSONObject().put("alert_id", s.alertId).put("trip_id", s.tripId).put("resolve", true),
-                        8_000,
-                    )
-                }
-            }
-        }
+        // Queued for the always-on guard, which retries until the server confirms: this service stops right after,
+        // and a single attempt here could be cancelled or fail offline, leaving the alert open for havens and volunteers.
+        if (s?.alertId != null) prefs.pendingResolves = prefs.pendingResolves + "${s.alertId}:${s.tripId}"
     }
 
     private fun sendArrived() {

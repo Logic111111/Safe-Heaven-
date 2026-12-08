@@ -199,6 +199,37 @@ class SupabaseApi private constructor(private val context: Context) {
             .optString("spki").takeIf { it.isNotBlank() && it != "null" }
     }
 
+    // ───────────── cloud restore ─────────────
+
+    /** This account's evidence, or with a recovery [code] the evidence and circle of the account that made it. */
+    suspend fun restore(code: String?): JSONObject =
+        function("restore", JSONObject().apply { code?.let { put("code", it) } }, 60_000)
+
+    /** A new recovery code for this account; the previous one stops working. */
+    suspend fun newRecoveryCode(): String = function("restore", JSONObject().put("new_code", true)).getString("code")
+
+    /** Downloads one evidence file from a signed link the restore function returned. */
+    suspend fun download(url: String): ByteArray = withContext(Dispatchers.IO) {
+        val full = if (url.startsWith("/")) "$base/storage/v1$url" else url
+        require(full.startsWith("$base/")) { "unexpected download host" } // only ever our own storage
+        http.newCall(Request.Builder().url(full).build()).execute().use { res ->
+            if (!res.isSuccessful) throw ApiException(res.code, "download ${res.code}")
+            res.body?.bytes() ?: ByteArray(0)
+        }
+    }
+
+    // ───────────── volunteer community ─────────────
+
+    /** Shares her rough position as a volunteer; returns open SOS alerts within 1 km and the community size. */
+    suspend fun volunteerPing(lat: Double, lon: Double): JSONObject =
+        function("volunteer", JSONObject().put("lat", lat).put("lon", lon), 10_000)
+
+    /** "I'm on my way": the person in danger sees her first name on the SOS screen. */
+    suspend fun volunteerRespond(ref: String): JSONObject =
+        function("volunteer", JSONObject().put("ref", ref).put("respond", true), 10_000)
+
+    suspend fun volunteerLeave(): JSONObject = function("volunteer", JSONObject().put("off", true), 10_000)
+
     /** Relay path: no user session needed, the packet's HMAC authenticates it. */
     suspend fun meshRelay(packet: ByteArray, timeoutMs: Long = 4_000): JSONObject = withContext(Dispatchers.IO) {
         val client = http.newBuilder().callTimeout(timeoutMs, TimeUnit.MILLISECONDS).build()

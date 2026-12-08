@@ -35,7 +35,8 @@ class MeshScanReceiver : BroadcastReceiver() {
             try {
                 for (result in results) {
                     val payload = MeshScanner.manufacturerData(result.scanRecord?.bytes) ?: continue
-                    handlePacket(context, prefs, api, payload)
+                    // One malformed advert must never crash the app (and with it the SOS guard).
+                    runCatching { handlePacket(context, prefs, api, payload) }
                 }
             } finally {
                 pending.finish()
