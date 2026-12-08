@@ -81,13 +81,13 @@ class MeshScanner(context: Context) {
     companion object {
         const val ACTION_SCAN_RESULT = "lk.safeheaven.MESH_SCAN"
 
-        /** Extracts the 0xFFFF manufacturer payload from a scan record's raw bytes. */
+        /** Extracts the 0xFFFF manufacturer payload from a scan record's raw bytes (any stranger can send these, so bounds-check everything). */
         fun manufacturerData(scanRecordBytes: ByteArray?): ByteArray? {
             if (scanRecordBytes == null) return null
             var i = 0
             while (i < scanRecordBytes.size) {
                 val len = scanRecordBytes[i].toInt() and 0xFF
-                if (len == 0) break
+                if (len == 0 || i + 1 + len > scanRecordBytes.size) break // empty or truncated entry
                 val type = scanRecordBytes[i + 1].toInt() and 0xFF
                 if (type == 0xFF && len >= 3) {
                     val company = (scanRecordBytes[i + 2].toInt() and 0xFF) or
