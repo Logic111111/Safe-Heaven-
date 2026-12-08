@@ -122,7 +122,7 @@ fun SosActiveScreen(onHome: () -> Unit) {
                             IconBadge(if (r.kind == "haven") Icons.Rounded.Storefront else Icons.Rounded.Favorite, Sh.Mint, 36)
                             Column(Modifier.weight(1f)) {
                                 Text(
-                                    stringResource(if (r.kind == "haven") R.string.sos_haven_ready else R.string.sos_contact_coming, r.name),
+                                    stringResource(when (r.kind) { "haven" -> R.string.sos_haven_ready; "volunteer" -> R.string.sos_volunteer_coming; else -> R.string.sos_contact_coming }, r.name),
                                     style = MaterialTheme.typography.bodyLarge, color = Sh.Bone,
                                 )
                                 if (r.atMs > 0) Text(stringResource(R.string.min_ago, ((now - r.atMs) / 60_000).coerceAtLeast(0).toInt()), style = MaterialTheme.typography.bodySmall, color = Sh.Muted)
@@ -160,7 +160,7 @@ fun SosActiveScreen(onHome: () -> Unit) {
             Box(Modifier.fillMaxWidth().height(220.dp)) {
                 SafeMap(
                     Modifier.fillMaxSize(), me = fix?.let { LatLng(it.lat, it.lon) }, follow = true,
-                    extra = havens.map { LatLng(it.lat, it.lon) },
+                    extra = havens.map { LatLng(it.lat, it.lon) }, meAccuracyM = fix?.accuracyM,
                 )
                 if (fix == null) {
                     Text(
@@ -244,6 +244,7 @@ private fun CallButton(text: String, modifier: Modifier, onClick: () -> Unit) {
 @Composable
 internal fun smsLabel(status: String): String = stringResource(
     when {
+        status == AlertLog.DELIVERED -> R.string.sms_delivered
         status == AlertLog.SENT -> R.string.sms_sent
         status == AlertLog.SENDING -> R.string.sms_sending
         status.contains("permission") -> R.string.sms_failed_permission

@@ -11,7 +11,7 @@ object Perms {
     val microphone = arrayOf(Manifest.permission.RECORD_AUDIO)
     val camera = arrayOf(Manifest.permission.CAMERA)
     val sms = arrayOf(Manifest.permission.SEND_SMS)
-    val phone = arrayOf(Manifest.permission.CALL_PHONE)
+    val phone = arrayOf(Manifest.permission.CALL_PHONE, Manifest.permission.READ_PHONE_STATE)
     val notifications: Array<String> =
         if (Build.VERSION.SDK_INT >= 33) arrayOf(Manifest.permission.POST_NOTIFICATIONS) else emptyArray()
     val bluetooth: Array<String> =

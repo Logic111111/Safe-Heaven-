@@ -28,6 +28,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,6 +74,7 @@ import lk.safeheaven.trip.TripService
 import lk.safeheaven.trip.TripSession
 import lk.safeheaven.ui.components.GhostButton
 import lk.safeheaven.ui.components.PrimaryButton
+import lk.safeheaven.ui.components.SafeMap
 import lk.safeheaven.ui.components.ShCard
 import lk.safeheaven.ui.theme.Sh
 import java.io.File
@@ -88,6 +90,10 @@ fun TripSetupScreen(onStarted: () -> Unit, onCancel: () -> Unit) {
     var ocrNote by remember { mutableStateOf("") }
     var scanning by remember { mutableStateOf(false) }
     var dest by remember { mutableStateOf("") }
+    // Destination dropped on the map; typing a new destination clears it.
+    var picked by remember { mutableStateOf<LatLng?>(null) }
+    var picking by remember { mutableStateOf(false) }
+    var here by remember { mutableStateOf<LatLng?>(null) }
     var starting by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
@@ -129,10 +135,20 @@ fun TripSetupScreen(onStarted: () -> Unit, onCancel: () -> Unit) {
             }
         } else {
             OutlinedTextField(
-                dest, { dest = it }, label = { Text(stringResource(R.string.setup_dest)) }, singleLine = true,
+                dest, { dest = it; picked = null }, label = { Text(stringResource(R.string.setup_dest)) }, singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Sh.Rose, unfocusedBorderColor = Sh.Outline, focusedLabelColor = Sh.Rose),
             )
+            GhostButton(stringResource(if (picking) R.string.setup_pick_done else R.string.setup_pick_map)) { picking = !picking }
+            if (picking) {
+                LaunchedEffect(Unit) { if (here == null) here = LocationHub.lastKnown(ctx)?.let { LatLng(it.lat, it.lon) } }
+                Text(stringResource(R.string.setup_pick_hint), style = MaterialTheme.typography.bodyMedium, color = Sh.Muted)
+                SafeMap(Modifier.height(300.dp), me = here, destination = picked, onTap = { p ->
+                    picked = p
+                    dest = "%.5f, %.5f".format(java.util.Locale.US, p.lat, p.lon)
+                    scope.launch { placeName(ctx, p)?.let { if (picked == p) dest = it } }
+                })
+            }
         }
         error?.let { Text(it, color = Sh.Danger, style = MaterialTheme.typography.bodyMedium) }
         PrimaryButton(
@@ -141,7 +157,7 @@ fun TripSetupScreen(onStarted: () -> Unit, onCancel: () -> Unit) {
         ) {
             starting = true; error = null
             scope.launch {
-                runCatching { startTrip(ctx, PlateNormalizer.clean(plate), jpeg!!, dest) }
+                runCatching { startTrip(ctx, PlateNormalizer.clean(plate), jpeg!!, dest, picked) }
                     .onSuccess {
                         // Give the service a moment to leave IDLE before the active screen appears.
                         withTimeoutOrNull(3_000) { TripBus.state.first { it != PanicState.IDLE } }
@@ -156,7 +172,7 @@ fun TripSetupScreen(onStarted: () -> Unit, onCancel: () -> Unit) {
 }
 
 /** Route fetch, Supabase upload, "Trip started" text, then TripService (activity is on screen). */
-private suspend fun startTrip(ctx: android.content.Context, plateClean: String, jpeg: ByteArray, destInput: String) {
+private suspend fun startTrip(ctx: android.content.Context, plateClean: String, jpeg: ByteArray, destInput: String, pin: LatLng?) {
     val prefs = Prefs.get(ctx)
     val api = SupabaseApi.get(ctx)
     val tripId = UUID.randomUUID().toString()
@@ -165,6 +181,7 @@ private suspend fun startTrip(ctx: android.content.Context, plateClean: String, 
     val label: String
     val polyline: String
     val eta: Long
+    var turns = emptyList<lk.safeheaven.core.Maneuver>()
     if (ReplayController.enabled) {
         ReplayController.load(ctx)
         val planned = ReplayController.plannedRoute()
@@ -173,12 +190,13 @@ private suspend fun startTrip(ctx: android.content.Context, plateClean: String, 
         polyline = Geo.encodePolyline(Gpx.toLatLng(planned))
         eta = ReplayController.plannedEtaSeconds()
     } else {
-        destination = resolveDestination(ctx, destInput) ?: error(ctx.getString(R.string.setup_no_dest))
+        destination = pin ?: resolveDestination(ctx, destInput) ?: error(ctx.getString(R.string.setup_no_dest))
         label = destInput
         val here = LocationHub.lastKnown(ctx) ?: error(ctx.getString(R.string.setup_no_gps))
         val route = RouteClient.fetch(LatLng(here.lat, here.lon), destination)
         polyline = route.polyline
         eta = route.etaSeconds
+        turns = route.maneuvers
     }
 
     // Plate photo = evidence item h0.
@@ -189,7 +207,7 @@ private suspend fun startTrip(ctx: android.content.Context, plateClean: String, 
     val session = TripSession(
         tripId = tripId, plate = plateClean, photoPath = photoFile.absolutePath, h0Hex = h0,
         destination = destination, destinationLabel = label, polyline = polyline, etaSeconds = eta,
-        startMs = System.currentTimeMillis(),
+        startMs = System.currentTimeMillis(), maneuvers = turns,
     )
 
     // Upload { plate, photo, route_polyline, eta } and notify contacts. Offline is non-fatal.
@@ -216,6 +234,12 @@ private suspend fun startTrip(ctx: android.content.Context, plateClean: String, 
         here?.lat, here?.lon,
     )
     TripService.start(ctx, session)
+}
+
+/** Street address for a dropped pin, or null offline. */
+@Suppress("DEPRECATION")
+private suspend fun placeName(ctx: android.content.Context, p: LatLng): String? = withContext(Dispatchers.IO) {
+    runCatching { Geocoder(ctx).getFromLocation(p.lat, p.lon, 1)?.firstOrNull()?.getAddressLine(0) }.getOrNull()
 }
 
 @Suppress("DEPRECATION")

@@ -41,6 +41,7 @@ import lk.safeheaven.sos.CheckIn
 import lk.safeheaven.sos.Emergency
 import lk.safeheaven.sos.Siren
 import androidx.compose.material.icons.rounded.DirectionsCar
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
@@ -112,6 +113,7 @@ fun HomeScreen(
     onSettings: () -> Unit,
     onCheckIn: () -> Unit,
     onFakeCall: () -> Unit,
+    onCloud: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val prefs = remember { Prefs.get(ctx) }
@@ -227,6 +229,7 @@ fun HomeScreen(
             } ?: stringResource(R.string.home_alerts_sub),
             onAlerts,
         )
+        LinkRow(Icons.Rounded.CloudDownload, Sh.Mint, stringResource(R.string.cloud_title), stringResource(R.string.home_cloud_sub), onCloud)
 
         WristbandCard(ctx, prefs)
         CircleCard(prefs)
@@ -271,6 +274,30 @@ internal fun SmsHelp(ctx: Context) {
         Text(stringResource(R.string.sms_help_body), style = MaterialTheme.typography.bodySmall, color = Sh.Muted)
         GhostButton(stringResource(R.string.sms_help_open)) {
             ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+    }
+}
+
+/** Xiaomi, Redmi and POCO phones (MIUI, HyperOS) block texts sent from the background unless allowed in their own screen. */
+internal val isXiaomi: Boolean get() = android.os.Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)
+
+@Composable
+internal fun XiaomiSmsCard(ctx: Context) {
+    GlassCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            IconBadge(Icons.Rounded.Warning, Sh.Gold, 38)
+            Text(stringResource(R.string.xiaomi_sms_title), style = MaterialTheme.typography.titleMedium, color = Sh.Gold)
+        }
+        Text(stringResource(R.string.xiaomi_sms_body), style = MaterialTheme.typography.bodySmall, color = Sh.Muted)
+        GhostButton(stringResource(R.string.xiaomi_sms_open)) {
+            // The system's own "Other permissions" screen; falls back to App info where it does not exist.
+            val miui = Intent("miui.intent.action.APP_PERM_EDITOR")
+                .setClassName("com.miui.securitycenter", "com.miui.permcenter.permissions.PermissionsEditorActivity")
+                .putExtra("extra_pkgname", ctx.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { ctx.startActivity(miui) }.onFailure {
+                ctx.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${ctx.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }
         }
     }
 }

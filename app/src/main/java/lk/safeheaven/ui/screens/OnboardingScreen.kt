@@ -64,6 +64,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DirectionsCar
 import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.VolunteerActivism
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Shield
@@ -71,7 +73,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 
-private const val STEPS = 6
+private const val STEPS = 7
 
 @Composable
 fun OnboardingScreen(onDone: () -> Unit) {
@@ -100,7 +102,8 @@ fun OnboardingScreen(onDone: () -> Unit) {
             2 -> ContactsStep(prefs) { step++ }
             3 -> PinStep(prefs) { step++ }
             4 -> PermissionsStep { step++ }
-            5 -> BluetoothStep(prefs) {
+            5 -> VolunteerStep(prefs) { step++ }
+            6 -> BluetoothStep(prefs) {
                 prefs.onboarded = true
                 MeshScanner(ctx).start()
                 onDone()
@@ -278,6 +281,7 @@ private fun PermissionsStep(next: () -> Unit) {
     }
     row(stringResource(R.string.perm_sms), stringResource(R.string.onb_perm_sms), Perms.granted(ctx, Perms.sms)) { launcher.launch(Perms.sms) }
     if (!Perms.granted(ctx, Perms.sms)) SmsHelp(ctx)
+    if (isXiaomi) XiaomiSmsCard(ctx)
     row(stringResource(R.string.onb_perm_phone), stringResource(R.string.onb_perm_phone_body), Perms.granted(ctx, Perms.phone)) { launcher.launch(Perms.phone) }
 
     val fsi = Notifications.canUseFullScreenIntent(ctx)
@@ -302,6 +306,20 @@ private fun PermissionsStep(next: () -> Unit) {
     }
     val ready = Perms.tripReady(ctx)
     PrimaryButton(stringResource(if (ready) R.string.continue_btn else R.string.onb_grant_first), enabled = ready, onClick = next)
+}
+
+/** Joins the volunteer community: alerted when another member's SOS is within 1 km. Changeable in Settings. */
+@Composable
+private fun VolunteerStep(prefs: Prefs, next: () -> Unit) {
+    Text(stringResource(R.string.vol_onb_title), style = MaterialTheme.typography.headlineMedium)
+    Text(stringResource(R.string.vol_onb_body), color = Sh.Muted, style = MaterialTheme.typography.bodyMedium)
+    ShCard {
+        Promise(Icons.Rounded.VolunteerActivism, stringResource(R.string.vol_onb_p1))
+        Promise(Icons.Rounded.Lock, stringResource(R.string.vol_onb_p2))
+        Promise(Icons.Rounded.Favorite, stringResource(R.string.vol_onb_p3))
+    }
+    PrimaryButton(stringResource(R.string.vol_onb_yes)) { prefs.volunteer = true; next() }
+    GhostButton(stringResource(R.string.vol_onb_no)) { prefs.volunteer = false; next() }
 }
 
 @Composable

@@ -21,6 +21,10 @@ import androidx.compose.ui.platform.LocalContext
 import lk.safeheaven.data.Prefs
 import lk.safeheaven.sos.CheckIn
 import lk.safeheaven.sos.SosService
+import lk.safeheaven.sos.Volunteer
+import lk.safeheaven.trip.Notifications
+import lk.safeheaven.ui.screens.CloudScreen
+import lk.safeheaven.ui.screens.HelperScreen
 import lk.safeheaven.ui.screens.CheckInScreen
 import lk.safeheaven.ui.screens.FakeCallScreen
 import lk.safeheaven.trip.TripService
@@ -36,14 +40,25 @@ import lk.safeheaven.ui.screens.VaultScreen
 import lk.safeheaven.ui.theme.SafeHeavenTheme
 import lk.safeheaven.ui.theme.Sh
 
-private enum class Screen { ONBOARDING, HOME, SOS, TRIP_SETUP, TRIP_ACTIVE, TAXI_PHOTO, VAULT, ALERTS, SETTINGS, CHECK_IN, FAKE_CALL }
+private enum class Screen { ONBOARDING, HOME, SOS, TRIP_SETUP, TRIP_ACTIVE, TAXI_PHOTO, VAULT, ALERTS, SETTINGS, CHECK_IN, FAKE_CALL, HELP, CLOUD }
 
 class MainActivity : ComponentActivity() {
     override fun attachBaseContext(base: android.content.Context) = super.attachBaseContext(lk.safeheaven.ui.Lang.wrap(base))
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        openHelp(intent)
         setContent { SafeHeavenTheme { Root() } }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        openHelp(intent)
+    }
+
+    /** A volunteer tapped a nearby-SOS notification. */
+    private fun openHelp(i: android.content.Intent?) {
+        i?.getStringExtra(Notifications.EXTRA_HELP)?.let { Volunteer.focus.value = it }
     }
 }
 
@@ -76,6 +91,9 @@ private fun Root() {
     // A check-in timer that ran out asks "Are you safe?" right away.
     val checkInDue by CheckIn.due.collectAsState()
     LaunchedEffect(checkInDue) { if (checkInDue && onboarded && !sosVisible) screen = Screen.CHECK_IN }
+    // A volunteer tapped a nearby-SOS notification (her own SOS screen always wins).
+    val helpFor by Volunteer.focus.collectAsState()
+    LaunchedEffect(helpFor) { if (helpFor != null && onboarded && !sosVisible) screen = Screen.HELP }
     BackHandler(enabled = screen != Screen.HOME && onboarded) { screen = Screen.HOME }
 
     Box(Modifier.fillMaxSize().background(Sh.background).statusBarsPadding().navigationBarsPadding()) {
@@ -91,6 +109,7 @@ private fun Root() {
                 onSettings = { screen = Screen.SETTINGS },
                 onCheckIn = { screen = Screen.CHECK_IN },
                 onFakeCall = { screen = Screen.FAKE_CALL },
+                onCloud = { screen = Screen.CLOUD },
             )
             Screen.SOS -> SosActiveScreen(onHome = { screen = Screen.HOME })
             Screen.TRIP_SETUP -> TripSetupScreen(onStarted = { screen = Screen.TRIP_ACTIVE }, onCancel = { screen = Screen.HOME })
@@ -100,6 +119,8 @@ private fun Root() {
             Screen.ALERTS -> AlertsScreen(onBack = { screen = Screen.HOME })
             Screen.CHECK_IN -> CheckInScreen(onBack = { screen = Screen.HOME })
             Screen.FAKE_CALL -> FakeCallScreen(onBack = { screen = Screen.HOME })
+            Screen.HELP -> HelperScreen(onBack = { screen = Screen.HOME })
+            Screen.CLOUD -> CloudScreen(onBack = { screen = Screen.HOME })
             Screen.SETTINGS -> SettingsScreen(onBack = { screen = Screen.HOME }, onRedoSetup = { screen = Screen.ONBOARDING })
         }
     }

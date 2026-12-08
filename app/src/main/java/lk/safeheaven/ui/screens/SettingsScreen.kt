@@ -55,6 +55,9 @@ fun SettingsScreen(onBack: () -> Unit, onRedoSetup: () -> Unit) {
     // Testing tools stay hidden until the version line is tapped 7 times (like Android's developer options).
     var tools by remember { mutableStateOf(prefs.demoMode) }
     var taps by remember { mutableIntStateOf(0) }
+    var volunteer by remember { mutableStateOf(prefs.volunteer) }
+    val community by lk.safeheaven.sos.Volunteer.community.collectAsState()
+    val scope = rememberCoroutineScope()
 
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
@@ -80,6 +83,7 @@ fun SettingsScreen(onBack: () -> Unit, onRedoSetup: () -> Unit) {
             GhostButton(stringResource(R.string.set_edit), onClick = onRedoSetup)
             GhostButton(stringResource(R.string.set_test_text)) { sendTestText(ctx) }
         }
+        if (isXiaomi) XiaomiSmsCard(ctx)
 
         GlassCard(Modifier.fillMaxWidth()) {
             Text(stringResource(R.string.set_language), style = MaterialTheme.typography.titleMedium, color = Sh.Bone)
@@ -93,6 +97,16 @@ fun SettingsScreen(onBack: () -> Unit, onRedoSetup: () -> Unit) {
                         label = { Text(if (tag.isEmpty()) stringResource(R.string.lang_system) else label) },
                     )
                 }
+            }
+        }
+
+        GlassCard(Modifier.fillMaxWidth()) {
+            ToggleRow(stringResource(R.string.vol_set_title), stringResource(R.string.vol_set_body), volunteer) {
+                volunteer = it; prefs.volunteer = it
+                if (!it) scope.launch { lk.safeheaven.sos.Volunteer.leave(ctx) }
+            }
+            if (volunteer && community > 0) {
+                Text(stringResource(R.string.vol_community, community), style = MaterialTheme.typography.bodySmall, color = Sh.Mint)
             }
         }
 
