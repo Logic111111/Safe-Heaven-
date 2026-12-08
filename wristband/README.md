@@ -24,12 +24,18 @@ ESP32-C3 SuperMini:
 
 ```
 Motor module  VCC -> 3V3     GND -> GND     IN -> GPIO3
-Button        one leg -> GPIO4, other leg -> GND      (then set BUTTON_PIN = 4)
+Button        one leg -> GPIO5, the diagonally opposite leg -> GND
 LiPo          -> TP4056 B+ / B-
 TP4056        OUT+ -> 5V,  OUT- -> GND
 ```
 
-Seeed XIAO ESP32C3: motor IN -> D1 (GPIO3), button -> D2 (GPIO4) and GND, battery on the BAT+/BAT- pads
+- Use two **diagonal** legs of a 4-leg button: two of its legs are always joined inside, and wiring those reads
+  as a button held down forever. The firmware ignores the button pin if it reads pressed at power-on and says so in the log.
+- The board's own **BOOT** button always works as the SOS button too, so you can test before wiring anything.
+- No battery? Power the band from a power bank or laptop through its USB-C port and leave the 5V pin unconnected.
+  Some power banks switch off after about 30 s at such a small load; test yours for a few minutes.
+
+Seeed XIAO ESP32C3: motor IN -> D1 (GPIO3), button -> D3 (GPIO5) and GND, battery on the BAT+/BAT- pads
 underneath. It has no user LED, so set `LED_PIN = -1`.
 
 Pins are at the top of [SafeBand/SafeBand.ino](SafeBand/SafeBand.ino). Change them there if you wire differently.
@@ -38,14 +44,25 @@ Pins are at the top of [SafeBand/SafeBand.ino](SafeBand/SafeBand.ino). Change th
 
 1. Install Arduino IDE 2 from arduino.cc.
 2. **File > Preferences > Additional boards manager URLs**: `https://espressif.github.io/arduino-esp32/package_esp32_index.json`
-3. **Tools > Board > Boards Manager**: install **esp32 by Espressif Systems**.
+3. **Tools > Board > Boards Manager**: install **esp32 by Espressif Systems, version 3.3.13**. Not 4.x: version 4.0
+   replaced the Bluetooth library and this sketch does not build on it.
 4. Open `wristband/SafeBand/SafeBand.ino`.
-5. **Tools > Board**: *ESP32C3 Dev Module* (SuperMini) or *XIAO_ESP32C3*. **Tools > Port**: the COM port that appears when you plug the board in.
+5. **Tools > Board**: *ESP32C3 Dev Module* (SuperMini) or *XIAO_ESP32C3*. **Tools > USB CDC On Boot**: *Enabled*.
+   **Tools > Port**: the COM port that appears when you plug the board in.
 6. Click **Upload**. If it can't connect: hold BOOT, tap RESET, let go of BOOT, then upload again.
 7. After upload the band gives one buzz (or the LED flashes once).
 
-This sketch has not been compiled yet. If the compiler complains about `BLE2902`, install version **2.0.17** of the esp32 core in
-Boards Manager and upload again.
+Built and run on an ESP32-C3 SuperMini with core 3.3.13. **Tools > Serial Monitor** at 115200 shows what the band is
+doing: `ready, advertising as SafeBand`, `phone connected`, `button held 2 s, SOS sent to the phone`, and what the phone sent.
+
+Bench tests without the phone (type in the Serial Monitor):
+
+| Key | What it does |
+|---|---|
+| `A`, `K`, `D` | Plays that buzz pattern (route alert, SOS received, SOS delivered) |
+| `P` | Probes the motor pin: `0/0` = motor module connected, `0/1` = nothing on the pin |
+| `S` | Lists every free pin that has something wired to it (finds a wire on the wrong pin) |
+| `B` | Checks the button pin is not joined to the motor pin |
 
 ## Test it, step by step
 
