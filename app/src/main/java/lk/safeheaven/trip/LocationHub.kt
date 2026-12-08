@@ -3,6 +3,8 @@ package lk.safeheaven.trip
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Looper
+import com.google.android.gms.location.CurrentLocationRequest
+import com.google.android.gms.location.Granularity
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -15,6 +17,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.tasks.await
 import lk.safeheaven.core.Fix
+import lk.safeheaven.core.FixFilter
 
 /**
  * Single source of location fixes for the whole app. Real GPS (FusedLocationProviderClient,
@@ -32,12 +35,16 @@ object LocationHub {
         val client = LocationServices.getFusedLocationProviderClient(context)
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, INTERVAL_MS)
             .setMinUpdateIntervalMillis(INTERVAL_MS)
+            .setGranularity(Granularity.GRANULARITY_FINE) // never a coarse (network-only) position
             .setWaitForAccurateLocation(false)
             .build()
+        // Drops cell-tower guesses and impossible jumps before the map, trail or route check sees them.
+        val filter = FixFilter()
         val cb = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
                 result.lastLocation?.let {
-                    trySend(Fix(it.latitude, it.longitude, System.currentTimeMillis(), it.accuracy, it.speed))
+                    val fix = Fix(it.latitude, it.longitude, System.currentTimeMillis(), it.accuracy, it.speed)
+                    if (filter.accept(fix)) trySend(fix)
                 }
             }
         }
@@ -73,9 +80,28 @@ object LocationHub {
             return Fix(p.lat, p.lon, System.currentTimeMillis())
         }
         val client = LocationServices.getFusedLocationProviderClient(context.applicationContext)
+        // A fresh GPS fix (no cached position older than 10 s), else the phone's last known one as a fallback.
+        val fresh = CurrentLocationRequest.Builder()
+            .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
+            .setGranularity(Granularity.GRANULARITY_FINE)
+            .setMaxUpdateAgeMillis(10_000)
+            .setDurationMillis(15_000)
+            .build()
         val loc = runCatching {
-            client.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, null).await()
-                ?: client.lastLocation.await()
+            client.getCurrentLocation(fresh, null).await() ?: client.lastLocation.await()
+        }.getOrNull() ?: return null
+        // The fix's own time, so a stale fallback position is seen as stale (e.g. by the arrival check).
+        return Fix(loc.latitude, loc.longitude, loc.time, loc.accuracy, loc.speed)
+    }
+
+    /** Cheap position for volunteer matching: a cached fix under 5 min old, else one balanced-power fix (no GPS warm-up). */
+    @SuppressLint("MissingPermission")
+    suspend fun rough(context: Context): Fix? {
+        if (ReplayController.enabled) return lastKnown(context)
+        val client = LocationServices.getFusedLocationProviderClient(context.applicationContext)
+        val loc = runCatching {
+            client.lastLocation.await()?.takeIf { System.currentTimeMillis() - it.time < 5 * 60_000 }
+                ?: client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null).await()
         }.getOrNull() ?: return null
         return Fix(loc.latitude, loc.longitude, System.currentTimeMillis(), loc.accuracy, loc.speed)
     }

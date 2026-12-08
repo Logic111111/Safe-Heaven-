@@ -55,6 +55,11 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean("disguise_alarm_cancelled", false)
         set(v) = sp.edit().putBoolean("disguise_alarm_cancelled", v).apply()
 
+    /** Volunteer community (asked at sign-up): alerted when another member's SOS is within 1 km. */
+    var volunteer: Boolean
+        get() = sp.getBoolean("volunteer", false)
+        set(v) = sp.edit().putBoolean("volunteer", v).apply()
+
     var bluetoothTestPassed: Boolean
         get() = sp.getBoolean("bt_test_passed", false)
         set(v) = sp.edit().putBoolean("bt_test_passed", v).apply()
@@ -144,6 +149,14 @@ class Prefs private constructor(context: Context) {
     var sosHidden: Boolean
         get() = sp.getBoolean("sos_hidden", false)
         set(v) = sp.edit().putBoolean("sos_hidden", v).commit().let { }
+
+    /**
+     * Alerts she ended that the server has not confirmed as resolved yet ("alertId" or "alertId:tripId").
+     * The guard keeps retrying, so a "safe" pressed while offline still clears the alert for havens and volunteers.
+     */
+    var pendingResolves: Set<String>
+        get() = sp.getStringSet("pending_resolves", emptySet()).orEmpty().toSet()
+        set(v) = sp.edit().putStringSet("pending_resolves", v).commit().let { }
 
     /** The low-battery text went out; re-armed when charging or above 20%. */
     var lowBatteryTexted: Boolean

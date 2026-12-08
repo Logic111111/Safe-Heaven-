@@ -28,9 +28,20 @@ object Notifications {
     const val ID_BAND = 1006
     const val ID_CHECKIN = 1007
     const val ID_FAKECALL = 1008
+    const val CH_HELP = "nearby_sos"
+    const val ID_HELP = 1009
+    /** MainActivity extra: the alert a volunteer tapped. */
+    const val EXTRA_HELP = "help_alert"
 
     fun createChannels(ctx: Context) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CH_HELP, "Nearby SOS (volunteers)", NotificationManager.IMPORTANCE_HIGH).apply {
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 300, 200, 300, 200, 300)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            },
+        )
         nm.createNotificationChannel(
             NotificationChannel(CH_SYNC, "Sync", NotificationManager.IMPORTANCE_LOW).apply {
                 setShowBadge(false); lockscreenVisibility = Notification.VISIBILITY_SECRET
@@ -81,6 +92,26 @@ object Notifications {
             .build()
     }
 
+    /** Volunteers: another member's SOS is close by; opens the helper screen with her position. */
+    fun nearbySos(ctx: Context, sos: lk.safeheaven.sos.NearbySos): Notification {
+        val pi = PendingIntent.getActivity(
+            ctx, sos.id.hashCode(),
+            Intent(ctx, MainActivity::class.java).putExtra(EXTRA_HELP, sos.id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return Notification.Builder(ctx, CH_HELP)
+            .setSmallIcon(R.drawable.ic_stat_sync)
+            .setContentTitle(ctx.getString(R.string.vol_notif_title))
+            .setContentText(ctx.getString(R.string.vol_notif_text, sos.distanceM))
+            .setCategory(Notification.CATEGORY_ALARM)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .setContentIntent(pi)
+            .setAutoCancel(true)
+            .setTimeoutAfter(2 * 60 * 60 * 1000L)
+            .build()
+    }
+
     /** Rings like a real incoming call until she opens it (FLAG_INSISTENT repeats the ringtone). */
     fun fakeCall(ctx: Context, name: String): Notification {
         val pi = PendingIntent.getActivity(
@@ -101,7 +132,31 @@ object Notifications {
             .apply { flags = flags or Notification.FLAG_INSISTENT }
     }
 
-    /** Bland, constant foreground notification. Never changes during panic. */
+    /**
+     * Trip progress in the notification shade: distance and arrival time, the next turn, a progress bar and the
+     * route picture. The sync channel keeps it silent and off the lock screen.
+     */
+    fun tripProgress(ctx: Context, title: String, text: String, done: Double, sketch: android.graphics.Bitmap): Notification {
+        val pi = PendingIntent.getActivity(
+            ctx, 5, Intent(ctx, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return Notification.Builder(ctx, CH_SYNC)
+            .setSmallIcon(R.drawable.ic_stat_sync)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setLargeIcon(sketch)
+            .setStyle(Notification.BigPictureStyle().bigPicture(sketch).bigLargeIcon(null as android.graphics.Bitmap?).setSummaryText(text))
+            .setProgress(1000, (done * 1000).toInt(), false)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setVisibility(Notification.VISIBILITY_SECRET)
+            .setCategory(Notification.CATEGORY_NAVIGATION)
+            .setContentIntent(pi)
+            .build()
+    }
+
+    /** Bland, constant foreground notification (SOS guard, and a trip until its first GPS fix). */
     fun sync(ctx: Context): Notification =
         Notification.Builder(ctx, CH_SYNC)
             .setSmallIcon(R.drawable.ic_stat_sync)

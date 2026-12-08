@@ -36,9 +36,15 @@ class AlertSender(
     private val trail = JSONArray()
     private var trailJob: Job? = null
     private var meshRetryJob: Job? = null
+    private var liveJob: Job? = null
     private var fallbackFix: Fix? = null
 
+    /** Every server answer after delivery (who is coming, nearest havens). */
+    var onUpdate: (JSONObject) -> Unit = {}
+
     fun startTrail() {
+        // A position for the first POST if GPS has not answered yet; fetched aside so the alert never waits for it.
+        scope.launch { if (fixes.value == null) fallbackFix = LocationHub.lastKnown(context) }
         trailJob = scope.launch {
             fixes.collect { fix ->
                 if (fix == null) return@collect
@@ -52,36 +58,53 @@ class AlertSender(
         }
     }
 
-    /** One POST /alerts bounded at 5 s (create, or append the trail). Null when it failed. */
-    suspend fun post(source: String): JSONObject? {
-        val fix = fixes.value ?: fallbackFix ?: LocationHub.lastKnown(context).also { fallbackFix = it }
+    /**
+     * One POST /alerts bounded at [timeoutMs] (create, or append the trail). Null when it failed. With no GPS
+     * fix yet the alert goes without a position (never a fake 0,0): the server pages havens once one arrives.
+     */
+    suspend fun post(source: String, timeoutMs: Long = 5_000): JSONObject? {
+        val fix = fixes.value ?: fallbackFix
         val payload = JSONObject()
             .put("alert_id", alertId)
             .put("trip_id", tripId ?: JSONObject.NULL)
             .put("source", source)
             .put("started_at", java.time.Instant.ofEpochMilli(startMs).toString())
-            .put("lat", fix?.lat ?: 0.0)
-            .put("lon", fix?.lon ?: 0.0)
-            .put("accuracy_m", fix?.accuracyM ?: 0f)
             .put("points", synchronized(trail) { JSONArray(trail.toString()) })
-        return withTimeoutOrNull(5_000) {
+        if (fix != null) payload.put("lat", fix.lat).put("lon", fix.lon).put("accuracy_m", fix.accuracyM)
+        return withTimeoutOrNull(timeoutMs) {
             runCatching {
                 api.ensureRegistered()
-                api.postAlert(payload, timeoutMs = 5_000)
-            }.getOrNull()
+                api.postAlert(payload, timeoutMs = timeoutMs)
+            }.onFailure { TripBus.log("alert POST failed: ${it.message}") }.getOrNull()
         }
     }
 
-    /** Two direct attempts (10 s window). */
+    /** Two quick direct attempts (10 s window); on success the live trail starts. */
     suspend fun deliver(): JSONObject? {
         for (attempt in 1..2) {
             post("direct")?.let {
                 TripBus.log("alert delivered (attempt $attempt): havens=${it.optInt("havens_notified")}")
+                startLive()
                 return it
             }
             TripBus.log("alert attempt $attempt failed/timed out")
         }
         return null
+    }
+
+    /**
+     * After delivery, keep the server up to date every 15 s: the tracking page, volunteers and havens follow
+     * her latest position, and a first position missing at alert time still reaches the havens.
+     * shortcut: resends the whole trail each time; send only new points if an alert can run for many hours.
+     */
+    private fun startLive() {
+        liveJob?.cancel()
+        liveJob = scope.launch {
+            while (true) {
+                delay(15_000)
+                post("direct", 10_000)?.let { onUpdate(it) }
+            }
+        }
     }
 
     /** Offline: broadcast over BLE, text contacts when a SIM is present, retry the network every 15 s. */
@@ -99,11 +122,16 @@ class AlertSender(
             TripBus.log("BLE advertising unsupported on this device; relying on SMS + retries")
         }
         meshRetryJob = scope.launch {
+            var attempt = 0
             while (true) {
                 delay(15_000)
-                if (!api.configured || !api.isOnline()) continue
-                val ok = post("mesh") ?: continue
+                if (!api.configured) continue
+                // Not gated on Android's "validated internet" flag: slow mobile data often works before it is set.
+                // Each try gets longer (15 s up to 30 s) so a slow network can still complete sign-in and the POST.
+                attempt++
+                val ok = post("mesh", (10_000L + 5_000L * attempt).coerceAtMost(30_000L)) ?: continue
                 TripBus.log("network returned; alert delivered from mesh mode")
+                startLive()
                 onDelivered(ok)
                 return@launch
             }
@@ -117,13 +145,8 @@ class AlertSender(
 
     fun stopAll() {
         trailJob?.cancel()
+        liveJob?.cancel()
         stopMesh()
-    }
-
-    /** Marks the alert resolved on the server (best effort). No trip_id: a running trip stays active. */
-    suspend fun resolve() {
-        if (!api.configured) return
-        runCatching { api.postAlert(JSONObject().put("alert_id", alertId).put("resolve", true), 8_000) }
     }
 
     private fun batteryPct(): Int {

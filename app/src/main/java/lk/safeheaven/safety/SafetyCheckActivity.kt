@@ -284,7 +284,9 @@ class SafetyCheckActivity : ComponentActivity() {
             val here = LocationHub.lastKnown(this) ?: return@runCatching null
             RouteClient.fetch(LatLng(here.lat, here.lon), s.destination)
         }.getOrNull()?.let { route ->
-            TripBus.sessionUpdates.trySend(s.copy(polyline = route.polyline, etaSeconds = route.etaSeconds, startMs = System.currentTimeMillis()))
+            TripBus.sessionUpdates.trySend(
+                s.copy(polyline = route.polyline, etaSeconds = route.etaSeconds, startMs = System.currentTimeMillis(), maneuvers = route.maneuvers),
+            )
         }
         finishAndRemoveTask()
     }

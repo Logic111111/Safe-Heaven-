@@ -35,6 +35,7 @@ import lk.safeheaven.core.Fix
 import lk.safeheaven.core.PressPattern
 import lk.safeheaven.data.AlertLog
 import lk.safeheaven.data.Prefs
+import lk.safeheaven.net.SupabaseApi
 import lk.safeheaven.trip.AlertSender
 import lk.safeheaven.trip.LocationHub
 import lk.safeheaven.trip.Notifications
@@ -59,7 +60,6 @@ class SosService : Service() {
     private lateinit var prefs: Prefs
     private var sender: AlertSender? = null
     private var locationJob: Job? = null
-    private var liveJob: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var lastStatus: String? = null
 
@@ -118,6 +118,41 @@ class SosService : Service() {
             addAction(Intent.ACTION_SCREEN_OFF)
         })
         _guarding.value = true
+        // Volunteers: look for members' SOS nearby, more often while the screen is on. Skipped during her own SOS.
+        scope.launch {
+            val power = getSystemService(PowerManager::class.java)
+            while (isActive) {
+                if (prefs.volunteer && sender == null) {
+                    runCatching { Volunteer.poll(this@SosService) }.onFailure { TripBus.log("volunteer check failed: ${it.message}") }
+                }
+                delay(if (power.isInteractive) 30_000 else 180_000)
+            }
+        }
+        // Delivery upkeep, even with the app closed: re-send failed texts, clear ended alerts on the server,
+        // and keep the sign-in fresh so an SOS never spends its first seconds signing in.
+        scope.launch {
+            val api = SupabaseApi.get(this@SosService)
+            while (isActive) {
+                runCatching { SmsFallback.retryDue(this@SosService) }
+                if (api.configured) {
+                    resolvePending(api)
+                    if (api.isOnline()) runCatching { api.token() }
+                }
+                delay(30_000)
+            }
+        }
+    }
+
+    private suspend fun resolvePending(api: SupabaseApi) {
+        for (entry in prefs.pendingResolves) {
+            val alertId = entry.substringBefore(':')
+            val body = JSONObject().put("alert_id", alertId).put("resolve", true)
+            entry.substringAfter(':', "").takeIf { it.isNotBlank() }?.let { body.put("trip_id", it) }
+            if (runCatching { api.postAlert(body, 10_000) }.isSuccess) {
+                prefs.pendingResolves = prefs.pendingResolves - entry
+                TripBus.log("alert $alertId marked resolved on the server")
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -162,6 +197,7 @@ class SosService : Service() {
         // During a Trip Guard trip the SOS carries the vehicle plate; the trip itself keeps running.
         val trip = TripBus.session.value
         val s = AlertSender(this, scope, alertId, trip?.tripId, trip?.plate, startMs, fix)
+        s.onUpdate = { absorb(it) }
         sender = s
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "safeheaven:sos")
@@ -229,14 +265,7 @@ class SosService : Service() {
             if (havens > 0) getString(R.string.svc_havens, havens) else getString(R.string.svc_reached),
         )
         BandService.send(BandService.DELIVERED)
-        // shortcut: resends the whole trail each time; send only new points if an SOS can run for hours.
-        liveJob?.cancel()
-        liveJob = scope.launch {
-            while (isActive) {
-                delay(15_000)
-                sender?.post("direct")?.let { absorb(it) }
-            }
-        }
+        // From here AlertSender keeps the server's trail live every 15 s and hands answers to absorb().
     }
 
     /** [hidden] = Duress PIN: every screen shows "stopped", the alert keeps running. */
@@ -250,8 +279,8 @@ class SosService : Service() {
                     return@withLock
                 }
                 val s = sender
+                val endedId = prefs.sosAlertId
                 sender = null
-                liveJob?.cancel()
                 locationJob?.cancel()
                 s?.stopAll()
                 runCatching { wakeLock?.release() }
@@ -264,7 +293,12 @@ class SosService : Service() {
                 _lastLogId.value = null
                 _responders.value = emptyList()
                 _havens.value = emptyList()
-                s?.resolve()
+                // Kept until the server confirms, so a "safe" pressed offline still clears the alert later.
+                if (endedId != null) {
+                    prefs.pendingResolves = prefs.pendingResolves + endedId
+                    val api = SupabaseApi.get(this@SosService)
+                    if (api.configured) resolvePending(api)
+                }
             }
         }
     }
