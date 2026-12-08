@@ -134,7 +134,7 @@
       $("sub").textContent += " Waiting for her first location…";
     }
 
-    const helpers = (d.responders || []).map((x) => [x.kind === "haven" ? x.name + " (safe haven)" : x.name, ago(x.at)]);
+    const helpers = (d.responders || []).map((x) => [x.kind === "haven" ? x.name + " (safe haven)" : x.kind === "volunteer" ? x.name + " (volunteer nearby)" : x.name, ago(x.at)]);
     $("helpers").classList.toggle("hidden", !helpers.length);
     fill($("helperList"), helpers);
 

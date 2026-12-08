@@ -12,6 +12,10 @@ verify_jwt = true
 verify_jwt = true
 [functions.notify]
 verify_jwt = true
+[functions.volunteer]
+verify_jwt = true
+[functions.restore]
+verify_jwt = true
 # Any phone running the app can relay a stranger's packet; the packet's own HMAC is the authentication.
 [functions.mesh-relay]
 verify_jwt = false
