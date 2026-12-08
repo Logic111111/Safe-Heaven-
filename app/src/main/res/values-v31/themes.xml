@@ -1,0 +1,11 @@
+<resources>
+    <!-- Android 12+: plum splash with the shield while the app starts. -->
+    <style name="Theme.SafeHeaven" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/sh_ink</item>
+        <item name="android:statusBarColor">@color/sh_ink</item>
+        <item name="android:navigationBarColor">@color/sh_ink</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowSplashScreenBackground">@color/sh_ink</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+    </style>
+</resources>
