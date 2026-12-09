@@ -6,6 +6,27 @@ import { afterResponse, pushSosNearby } from "./push.ts";
 
 export interface RelayResult { status: number; body: Record<string, unknown> }
 
+/**
+ * Her open alert this packet belongs to, in order: the same SOS (its start within 2 min of the start her packet
+ * reports), else one that started in the last 12 h, else one still sending positions in the last 30 min. Matching
+ * only "started in the last 12 h" opened a new alert for every packet of an SOS that began earlier.
+ */
+// deno-lint-ignore no-explicit-any
+async function openAlertFor(db: any, userId: string, startedAt: Date | null): Promise<{ id: string; location: unknown } | null> {
+  const { data } = await db.from("alerts").select("id, location, started_at").eq("user_id", userId)
+    .in("status", ["silent", "active"]).order("started_at", { ascending: false }).limit(20);
+  const open = (data ?? []) as { id: string; location: unknown; started_at: string }[];
+  if (!open.length) return null;
+  const at = (a: { started_at: string }) => Date.parse(a.started_at);
+  const same = startedAt && open.find((a) => Math.abs(at(a) - startedAt.getTime()) <= 120_000);
+  if (same) return same;
+  const recent = open.find((a) => Date.now() - at(a) <= 12 * 3600_000);
+  if (recent) return recent;
+  const { data: live } = await db.from("location_points").select("alert_id").in("alert_id", open.map((a) => a.id))
+    .gte("recorded_at", new Date(Date.now() - 30 * 60_000).toISOString()).order("recorded_at", { ascending: false }).limit(1);
+  return open.find((a) => a.id === live?.[0]?.alert_id) ?? null;
+}
+
 // deno-lint-ignore no-explicit-any
 export async function relayPacket(db: any, raw: Uint8Array, device: string, via: "mesh" | "sms"): Promise<RelayResult> {
   const receivedAt = new Date();
@@ -43,23 +64,22 @@ export async function relayPacket(db: any, raw: Uint8Array, device: string, via:
   });
   if (dupe) return { status: 200, body: { ok: true, duplicate: true, ack } };
 
-  // Reuse the user's open SOS / trip alarm (≤ 12 h old) or open a mesh-sourced one. Never a Black Box / vault
-  // case ('vault' status): havens and volunteers only see silent/active alerts, so the SOS would be lost there.
-  const since = new Date(Date.now() - 12 * 3600_000).toISOString();
-  let { data: alert } = await db.from("alerts").select("id, location").eq("user_id", user.id)
-    .in("status", ["silent", "active"]).gte("started_at", since).order("started_at", { ascending: false }).limit(1).maybeSingle();
+  // Reuse her open SOS / trip alarm, else open a mesh-sourced one. Never a Black Box / vault case ('vault'
+  // status): havens and volunteers only see silent/active alerts, so the SOS would be lost there.
+  const startedAt = decoded.body.kind === "location"
+    ? new Date(receivedAt.getTime() - decoded.body.secondsSincePanic * 1000) : null;
+  let alert = await openAlertFor(db, user.id, startedAt);
 
   if (decoded.body.kind === "location") {
     const loc = decoded.body;
     // No GPS fix on her phone yet: the packet carries 0,0. Keep the alert unlocated so the first real position
     // (from a later packet or her own phone) still pages the havens through the DB trigger.
     const hasFix = !(loc.lat === 0 && loc.lon === 0) && Math.abs(loc.lat) <= 90 && Math.abs(loc.lon) <= 180;
-    const startedAt = new Date(receivedAt.getTime() - loc.secondsSincePanic * 1000);
     if (!alert) {
       const id = crypto.randomUUID();
       const { error } = await db.from("alerts").insert({
         id, user_id: user.id, status: "silent", source: via,
-        started_at: startedAt.toISOString(),
+        started_at: startedAt!.toISOString(),
         location: hasFix ? wkt(loc.lat, loc.lon) : null,
       });
       if (error) return { status: 500, body: { error: error.message } };
