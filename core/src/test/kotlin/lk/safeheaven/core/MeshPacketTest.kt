@@ -11,6 +11,24 @@ class MeshPacketTest {
     private val keys = MeshPacket.Keys(ByteArray(16) { it.toByte() }, ByteArray(16) { (0xA0 + it).toByte() })
     private val loc = MeshPacket.Body.Location(6.9271234, 79.8612345, 42, 12, 87, MeshPacket.FLAG_PANIC or MeshPacket.FLAG_DURESS)
 
+    @Test fun `receipt matches the vector the server must produce`() {
+        // Computed separately with Python hmac/hashlib from the documented layout.
+        val ack = MeshPacket.ack(keys, 0x01020304L, 0x0A0B0C)
+        assertEquals("a6010203040a0b0c000000000000000000000000000000752b3b7b", EvidenceChain.hex(ack))
+        assertTrue(MeshPacket.isAck(keys, ack))
+        assertEquals(0, ack[8].toInt()) // TTL 0: never forwarded
+        assertNull(MeshPacket.decode(keys, ack)) // carries no SOS body
+    }
+
+    @Test fun `receipt cannot be faked or moved to another packet`() {
+        val ack = MeshPacket.ack(keys, 77, 9)
+        val otherKeys = MeshPacket.Keys(ByteArray(16), ByteArray(16) { 1 })
+        assertTrue(!MeshPacket.isAck(otherKeys, ack))
+        assertTrue(!MeshPacket.isAck(keys, ack.copyOf().also { it[7] = 10 })) // counter changed
+        assertTrue(!MeshPacket.isAck(keys, ack.copyOf().also { it[26] = (it[26] + 1).toByte() }))
+        assertTrue(!MeshPacket.isAck(keys, MeshPacket.encode(keys, 77, 9, 5, loc))) // an SOS packet is not a receipt
+    }
+
     @Test fun `packet is exactly 27 bytes and fits the 31 byte adv budget`() {
         val p = MeshPacket.encode(keys, 0xDEADBEEFL, 1, 5, loc)
         assertEquals(27, p.size)

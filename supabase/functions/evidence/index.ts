@@ -43,6 +43,7 @@ Deno.serve(async (req) => {
   let { data: alert } = await db.from("alerts").select("user_id").eq("id", alertId).maybeSingle();
   if (!alert && seq === 0 && h.get("x-vault") === "1") {
     // Standalone Black Box / Taxi Photo case. No location, so the haven trigger pages nobody.
+    await db.from("users").upsert({ id: me.id }, { onConflict: "id", ignoreDuplicates: true }); // bare profile if missing
     const { error } = await db.from("alerts").insert({ id: alertId, user_id: me.id, status: "vault" });
     if (error && error.code !== "23505") return json({ error: error.message }, 500);
     ({ data: alert } = await db.from("alerts").select("user_id").eq("id", alertId).maybeSingle());

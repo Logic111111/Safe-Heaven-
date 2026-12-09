@@ -2,6 +2,7 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
+    id("com.google.gms.google-services") // reads app/google-services.json (Firebase project safe-heaven-cde21)
 }
 
 android {
@@ -26,6 +27,8 @@ android {
         buildConfigField("String", "SUPABASE_ANON_KEY", "\"${prop("SUPABASE_ANON_KEY")}\"")
         // Netlify site with track.html / haven.html, e.g. https://safe-heaven-lk.netlify.app
         buildConfigField("String", "TRACK_URL", "\"${prop("TRACK_URL")}\"")
+        // Safe Heaven's SMS number (provider forwards texts to the sms-inbound function); offline SOS texts go here.
+        buildConfigField("String", "SMS_GATEWAY_NUMBER", "\"${prop("SMS_GATEWAY_NUMBER").filter { it.isDigit() || it == '+' }}\"")
     }
 
     buildTypes {
@@ -36,6 +39,12 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("debug") // prototype: installable release build
+        }
+        // Gateway edition, only for the phone that forwards members' offline SOS texts. It alone asks to receive
+        // SMS (src/gateway/AndroidManifest.xml): Google Play Protect blocks sideloaded apps that ask for that,
+        // so the edition everyone installs must not. Build with :app:assembleGateway.
+        create("gateway") {
+            initWith(getByName("debug"))
         }
     }
 
@@ -82,4 +91,5 @@ dependencies {
     implementation("com.google.maps.android:android-maps-utils:3.8.2") // PolyUtil
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.osmdroid:osmdroid-android:6.1.20") // keyless OpenStreetMap map view
+    implementation("com.google.firebase:firebase-messaging:24.1.0") // instant "SOS nearby" pushes to volunteers
 }

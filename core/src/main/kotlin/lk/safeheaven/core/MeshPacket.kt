@@ -28,6 +28,8 @@ object MeshPacket {
     const val INITIAL_TTL = 5
     const val TYPE_LOCATION = 0
     const val TYPE_PLATE = 1
+    /** Delivery receipt: made by the server, broadcast back by the relaying phone, verified only by her phone. */
+    const val TYPE_ACK = 2
     const val FLAG_PANIC = 0x0001
     const val FLAG_DURESS = 0x0002
     const val FLAG_LOW_BATTERY = 0x0004
@@ -108,7 +110,7 @@ object MeshPacket {
     /** Returns null when magic/version is wrong or the HMAC does not verify. */
     fun decode(keys: Keys, raw: ByteArray): Pair<Header, Body>? {
         val header = parseHeader(raw) ?: return null
-        if (header.version != VERSION) return null
+        if (header.version != VERSION || header.type == TYPE_ACK) return null
         val expected = mac(keys.hmac, raw)
         var diff = 0
         for (i in 0 until 4) diff = diff or (expected[i].toInt() xor raw[23 + i].toInt())
@@ -116,6 +118,28 @@ object MeshPacket {
         val plain = ctr(keys.aes, header.senderId, header.counter, raw.copyOfRange(9, 23))
         val body = if (header.type == TYPE_LOCATION) decodeLocation(plain) else Body.Plate(decodePlate(plain))
         return header to body
+    }
+
+    /**
+     * Receipt for her packet [counter]: same layout, type ACK, TTL 0 (never forwarded), empty body, MAC under her
+     * key. Only the server (which holds her key) can make one, so a relaying phone cannot fake "delivered".
+     */
+    fun ack(keys: Keys, senderId: Long, counter: Int): ByteArray {
+        val out = ByteArray(SIZE)
+        out[0] = ((MAGIC shl 4) or (VERSION shl 2) or TYPE_ACK).toByte()
+        putU32(out, 1, senderId)
+        out[5] = (counter shr 16).toByte()
+        out[6] = (counter shr 8).toByte()
+        out[7] = counter.toByte()
+        System.arraycopy(mac(keys.hmac, out), 0, out, 23, 4)
+        return out
+    }
+
+    /** True when [raw] is a genuine receipt made with [keys] (compare the whole packet, as it is fully determined). */
+    fun isAck(keys: Keys, raw: ByteArray): Boolean {
+        val h = parseHeader(raw) ?: return false
+        if (h.type != TYPE_ACK) return false
+        return java.security.MessageDigest.isEqual(ack(keys, h.senderId, h.counter), raw)
     }
 
     /** Relay step: same bytes, TTL - 1. HMAC excludes TTL so it still verifies. Null when TTL is spent. */

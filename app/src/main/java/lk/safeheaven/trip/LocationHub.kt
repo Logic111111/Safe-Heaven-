@@ -18,6 +18,10 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.tasks.await
 import lk.safeheaven.core.Fix
 import lk.safeheaven.core.FixFilter
+import lk.safeheaven.core.FixSmoother
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Single source of location fixes for the whole app. Real GPS (FusedLocationProviderClient,
@@ -34,17 +38,18 @@ object LocationHub {
     private fun gps(context: Context): Flow<Fix> = callbackFlow {
         val client = LocationServices.getFusedLocationProviderClient(context)
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, INTERVAL_MS)
-            .setMinUpdateIntervalMillis(INTERVAL_MS)
+            .setMinUpdateIntervalMillis(1_000) // take extra fixes when GPS has them: more to steady the position with
             .setGranularity(Granularity.GRANULARITY_FINE) // never a coarse (network-only) position
-            .setWaitForAccurateLocation(false)
+            .setWaitForAccurateLocation(true) // hold back a rough first fix briefly when a GPS one is about to come
             .build()
         // Drops cell-tower guesses and impossible jumps before the map, trail or route check sees them.
         val filter = FixFilter()
+        val smoother = FixSmoother()
         val cb = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
                 result.lastLocation?.let {
                     val fix = Fix(it.latitude, it.longitude, System.currentTimeMillis(), it.accuracy, it.speed)
-                    if (filter.accept(fix)) trySend(fix)
+                    if (filter.accept(fix)) trySend(smoother.smooth(fix))
                 }
             }
         }
@@ -104,5 +109,30 @@ object LocationHub {
                 ?: client.getCurrentLocation(Priority.PRIORITY_BALANCED_POWER_ACCURACY, null).await()
         }.getOrNull() ?: return null
         return Fix(loc.latitude, loc.longitude, System.currentTimeMillis(), loc.accuracy, loc.speed)
+    }
+
+    /** The phone's last known position, instantly (no GPS wait), if it is under 2 minutes old. */
+    @SuppressLint("MissingPermission")
+    suspend fun cached(context: Context): Fix? {
+        if (ReplayController.enabled) return lastKnown(context)
+        val loc = runCatching { LocationServices.getFusedLocationProviderClient(context.applicationContext).lastLocation.await() }
+            .getOrNull() ?: return null
+        if (System.currentTimeMillis() - loc.time > 2 * 60_000) return null
+        return Fix(loc.latitude, loc.longitude, loc.time, loc.accuracy, loc.speed)
+    }
+
+    /**
+     * Waits for a fix of [targetM] metres or better on [fixes] (the live stream), up to [maxWaitMs], and returns
+     * it, or the sharpest fix seen meanwhile. Phone GPS reaches 3 to 5 m under open sky; indoors it may not.
+     */
+    suspend fun precise(fixes: Flow<Fix?>, targetM: Float, maxWaitMs: Long): Fix? {
+        var best: Fix? = null
+        withTimeoutOrNull(maxWaitMs) {
+            fixes.filterNotNull().first { f ->
+                if (best == null || f.accuracyM < best!!.accuracyM) best = f
+                f.accuracyM <= targetM
+            }
+        }
+        return best
     }
 }

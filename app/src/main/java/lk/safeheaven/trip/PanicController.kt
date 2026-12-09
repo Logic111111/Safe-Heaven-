@@ -3,9 +3,9 @@ package lk.safeheaven.trip
 import android.content.Context
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeoutOrNull
 import lk.safeheaven.data.AlertLog
 import lk.safeheaven.blackbox.AudioChunker
 import lk.safeheaven.blackbox.EvidenceStore
@@ -43,6 +43,9 @@ class PanicController(
         val store = EvidenceStore(context, alertId, label = "Trip alarm")
         evidence = store
         val s = AlertSender(context, scope, alertId, session.tripId, session.plate, panicStartMs, TripBus.lastFix)
+        s.onMeshStatus = { reached ->
+            TripBus.log(if (reached) "trip alarm reached Safe Heaven through a phone nearby" else "no phone nearby confirmed the trip alarm in 60 s")
+        }
         sender = s
 
         // Seq 0 = plate photo captured at trip start (its SHA-256 is h0), then the audio chunks.
@@ -55,18 +58,21 @@ class PanicController(
         audio = store.recordAudio(scope, api, { TripBus.lastFix.value })
 
         s.startTrail()
+        // Server and Bluetooth start right away, side by side with the texts: neither waits for GPS or the other.
+        val delivery = scope.async { s.deliver() }
         scope.launch {
             val logId = if (resumed) null else {
-                val here = TripBus.lastFix.value ?: withTimeoutOrNull(5_000) { LocationHub.lastKnown(context) }
+                // Texted at once with the position the phone already has; a precise one follows when GPS has it.
+                val who = prefs.name.ifBlank { "Your contact" }
+                val here = TripBus.lastFix.value ?: LocationHub.cached(context)
                 SmsFallback.text(
                     context, "Trip alarm",
-                    "SAFE HEAVEN ALERT: ${prefs.name.ifBlank { "Your contact" }} may be in danger. Vehicle ${session.plate}." +
-                        (SmsFallback.trackLink(alertId)?.let { " Live: $it" } ?: "") +
-                        (here?.let { " Map: ${SmsFallback.mapLink(it.lat, it.lon)}" } ?: ""),
+                    "SAFE HEAVEN ALERT: $who may be in danger. Vehicle ${session.plate}." +
+                        (SmsFallback.trackLink(alertId)?.let { " Live: $it" } ?: "") + SmsFallback.mapText(here),
                     here?.lat, here?.lon,
-                )
+                ).also { SmsFallback.preciseFollowUp(context, scope, who, here, TripBus.lastFix) }
             }
-            val res = s.deliver()
+            val res = delivery.await()
             if (res != null && logId != null) AlertLog.setHavens(context, logId, res.optInt("havens_notified"))
             TripBus.send(if (res != null) PanicEvent.AlertDelivered else PanicEvent.AlertFailedTwice)
         }

@@ -276,9 +276,13 @@
     <string name="sos_siren_stop">සයිරනය නවත්වන්න</string>
     <string name="sos_started_ago">%1$d:%2$02d කට පෙර ආරම්භ විය</string>
     <string name="sos_texting">ඔබේ සම්බන්ධතාවලට පණිවිඩ යවමින්…</string>
+    <string name="sos_bt_turn_on">Bluetooth සක්‍රිය කරන්න</string>
+    <string name="sos_bt_off">Bluetooth අක්‍රියයි, එබැවින් අන්තර්ජාලය නැති විට අසල දුරකථනවලට ඔබේ SOS ලබාගත නොහැක.</string>
     <string name="sos_title">ඔබේ SOS සක්‍රියයි</string>
     <string name="svc_havens">අසල ආරක්ෂිත ස්ථාන %1$d ක් දැනුවත් කළා. ඔබේ සජීවී ස්ථානය බෙදා ගනිමින් පවතී.</string>
     <string name="svc_offline">අන්තර්ජාලය නැත. ඔබේ සම්බන්ධතාවලට පණිවිඩ යැව්වා, අසල Safe Heaven දුරකථන බ්ලූටූත් හරහා දැනුවත් කරමින් සිටී. සෑම තත්පර 15 කටම නැවත උත්සාහ කරයි.</string>
+    <string name="svc_no_nearby">අසල කිසිදු දුරකථනයක් තවම ඔබේ SOS ලබාගෙන නැත. ඔබේ කෙටි පණිවිඩ තවමත් යවමින් පවතී. හැකි නම් %1$s අමතන්න.</string>
+    <string name="svc_reached_nearby">ඔබේ SOS අසල දුරකථනයක් හරහා Safe Heaven වෙත ළඟා විය. උදව් සඳහා දැනුම් දෙමින් සිටී.</string>
     <string name="svc_reached">ඔබේ ඇඟවීම Safe Heaven වෙත ළඟා විය. ඔබේ සජීවී ස්ථානය බෙදා ගනිමින් පවතී.</string>
     <string name="svc_sending">ඔබේ SOS යවමින්…</string>
     <string name="svc_still_active">ඔබේ SOS තවමත් සක්‍රියයි.</string>
@@ -300,8 +304,8 @@
     <string name="tools_bt_test">බ්ලූටූත් පරීක්ෂණය නැවත කරන්න</string>
     <string name="tools_force_end">වත්මන් ගමන බලෙන් අවසන් කරන්න</string>
     <string name="tools_force_end_body">අනතුරු ඇඟවීමක් අතරතුර වුවත්, ඕනෑම තත්ත්වයකින් ගමන අවසන් කරයි. \"ආරක්ෂිතව පැමිණියා\" පණිවිඩයක් නොයැවේ.</string>
-    <string name="tools_gateway">ද්වාර දුරකථනය</string>
-    <string name="tools_gateway_body">සෘජු පැකට් නොසලකන්න (hops = 0); ප්‍රතියෝජිත ඒවා පමණක් උඩුගත කරන්න (hops ≥ 1).</string>
+    <string name="tools_gateway">ආදර්ශනයට පමණි: සෘජු Bluetooth SOS නොසලකන්න</string>
+    <string name="tools_gateway_body">මෙය අක්‍රියව තබන්න. සක්‍රිය විට, මෙම දුරකථනය සෘජුව ලැබෙන SOS ඉදිරියට නොයවයි; ප්‍රතියෝජිත ඒවා පමණි (hops ≥ 1).</string>
     <string name="tools_gpx_error">GPX කියවිය නොහැක: %1$s</string>
     <string name="tools_hide">පරීක්ෂණ මෙවලම් සඟවන්න</string>
     <string name="tools_no_events">තවම සිදුවීම් නැත.</string>
@@ -394,6 +398,7 @@
     <string name="vol_community">අද ක්‍රියාකාරී ස්වේච්ඡා සේවකයින්: %1$d</string>
     <string name="vol_notif_title">ඔබ අසල කෙනෙකුට උදව් අවශ්‍යයි</string>
     <string name="vol_notif_text">මීටර් %1$d ක් දුරින් සිටින Safe Heaven සාමාජිකාවක් SOS එබුවා. ස්ථානය බැලීමට තට්ටු කරන්න.</string>
+    <string name="vol_push_text">ඔබට කිලෝමීටර 1ක් ඇතුළත සිටින Safe Heaven සාමාජිකාවක් SOS එබුවා. ස්ථානය බැලීමට තට්ටු කරන්න.</string>
     <string name="vol_help_title">කෙනෙකුට උදව් අවශ්‍යයි</string>
     <string name="vol_help_sub">ඔබ අසල සිටින Safe Heaven සාමාජිකාවක් SOS එබුවා</string>
     <string name="vol_closed">මෙම අනතුරු ඇඟවීම අවසන් වී ඇත. උදව් කිරීමට සූදානම්ව සිටීම ගැන ස්තූතියි.</string>
@@ -454,4 +459,10 @@
     <string name="xiaomi_sms_title">Xiaomi, Redmi හෝ POCO දුරකථනයක්ද?</string>
     <string name="xiaomi_sms_body">ඔබ ඉඩ නොදෙන්නේ නම් මෙම දුරකථන පසුබිමෙන් යවන පණිවිඩ අවහිර කරයි. තිරය විවෘත කර \"Send SMS\" (\"Service SMS\" ලෙස තිබිය හැක) සොයා Allow තෝරන්න. එසේ නොකළහොත් යෙදුම වසා ඇති විට ඔබේ SOS පණිවිඩ නොයා හැක.</string>
     <string name="xiaomi_sms_open">පසුබිමෙන් පණිවිඩ යැවීමට ඉඩ දෙන්න</string>
+    <string name="gw_title">SMS හරහා අන්තර්ජාලය නැතිව SOS</string>
+    <string name="gw_body">අන්තර්ජාලය නැති විට, ඔබේ SOS Safe Heaven කෙටි පණිවිඩ අංකයටද යවයි; එය ආරක්ෂිත ස්ථාන සහ ස්වේච්ඡා සේවකයින්ට ලබා දෙයි. ජංගම සංඥා ඇති ඕනෑම තැනක ක්‍රියා කරයි. පණිවිඩයේ ඇත්තේ සේවාදායකයට පමණක් පරීක්ෂා කළ හැකි අත්සන් කළ කේතයකි. Safe Heaven අංකය භාවිත කිරීමට අංකය හිස්ව තබන්න.</string>
+    <string name="gw_number">ද්වාර අංකය (හිස් = Safe Heaven අංකය)</string>
+    <string name="gw_mode_title">මෙම දුරකථනය ද්වාරයකි</string>
+    <string name="gw_mode_body">සාමාජිකයින්ගේ SOS පණිවිඩ ලබාගෙන මෙම දුරකථනයේ අන්තර්ජාලය හරහා යවයි. එය ආරෝපණය කර සබැඳිව තබන්න.</string>
+    <string name="gw_permission">ද්වාර ආකාරය භාවිතා කිරීමට Safe Heaven ට SMS ලැබීමට ඉඩ දෙන්න. Play Store නොවන ලෙස ස්ථාපිත යෙදුමක, පළමුව App info විවෘත කර මෙනුවෙන් Allow restricted settings තෝරන්න.</string>
 </resources>

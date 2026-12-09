@@ -103,6 +103,14 @@ class SosService : Service() {
         }
     }
 
+    /** Switching Bluetooth off (Airplane Mode) drops the relay scan for good: start it again the moment it is back on. */
+    private val bluetoothOn = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.getIntExtra(android.bluetooth.BluetoothAdapter.EXTRA_STATE, -1) != android.bluetooth.BluetoothAdapter.STATE_ON) return
+            if (prefs.onboarded) runCatching { lk.safeheaven.mesh.MeshScanner(c).restart() }
+        }
+    }
+
     override fun attachBaseContext(base: Context) = super.attachBaseContext(Lang.wrap(base))
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -117,6 +125,7 @@ class SosService : Service() {
             addAction(Intent.ACTION_SCREEN_ON)
             addAction(Intent.ACTION_SCREEN_OFF)
         })
+        registerReceiver(bluetoothOn, IntentFilter(android.bluetooth.BluetoothAdapter.ACTION_STATE_CHANGED))
         _guarding.value = true
         // Volunteers: look for members' SOS nearby, more often while the screen is on. Skipped during her own SOS.
         scope.launch {
@@ -128,13 +137,32 @@ class SosService : Service() {
                 delay(if (power.isInteractive) 30_000 else 180_000)
             }
         }
+        // The moment a way out returns: failed SOS texts go now (not after their backoff of up to 10 min), and packets
+        // this phone holds for strangers go to the server now (not at the next 30 s check).
+        scope.launch {
+            lk.safeheaven.net.Reconnect.signal.collect {
+                TripBus.log("mobile signal back: resending failed texts now")
+                runCatching { SmsFallback.retryDue(this@SosService, signalBack = true) }
+            }
+        }
+        scope.launch {
+            lk.safeheaven.net.Reconnect.internet.collect {
+                runCatching { lk.safeheaven.mesh.MeshScanReceiver.retryPending(this@SosService) }
+            }
+        }
         // Delivery upkeep, even with the app closed: re-send failed texts, clear ended alerts on the server,
         // and keep the sign-in fresh so an SOS never spends its first seconds signing in.
         scope.launch {
             val api = SupabaseApi.get(this@SosService)
+            var ticks = 0
             while (isActive) {
+                // Every 20 min (and once now): a long-running Bluetooth scan gets silently downgraded by Android.
+                if (ticks++ % 40 == 0 && prefs.onboarded) runCatching { lk.safeheaven.mesh.MeshScanner(this@SosService).restart() }
                 runCatching { SmsFallback.retryDue(this@SosService) }
+                runCatching { lk.safeheaven.mesh.MeshScanReceiver.retryPending(this@SosService) }
                 if (api.configured) {
+                    // At start and every 6 h: re-register, which repairs a phone whose account lost its profile.
+                    if (ticks % 720 == 1 && prefs.onboarded) runCatching { api.register() }.onFailure { TripBus.log("re-register failed: ${it.message}") }
                     resolvePending(api)
                     if (api.isOnline()) runCatching { api.token() }
                 }
@@ -198,6 +226,9 @@ class SosService : Service() {
         val trip = TripBus.session.value
         val s = AlertSender(this, scope, alertId, trip?.tripId, trip?.plate, startMs, fix)
         s.onUpdate = { absorb(it) }
+        s.onMeshStatus = { reached ->
+            publish(if (reached) getString(R.string.svc_reached_nearby) else getString(R.string.svc_no_nearby, Emergency.POLICE))
+        }
         sender = s
         wakeLock = getSystemService(PowerManager::class.java)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "safeheaven:sos")
@@ -207,18 +238,7 @@ class SosService : Service() {
         publish(getString(if (resumed) R.string.svc_still_active else R.string.svc_sending))
         BandService.send(BandService.ACK)
 
-        if (!resumed) {
-            val here = currentFix()
-            val vehicle = trip?.plate?.let { " I'm in vehicle $it." } ?: ""
-            val logId = SmsFallback.text(
-                this, "SOS",
-                "SOS from ${who()}: I need help.$vehicle${live(alertId)}${linkText(here, "Map")}",
-                here?.lat, here?.lon,
-            )
-            prefs.sosLogId = logId
-            _lastLogId.value = logId
-        }
-
+        // Server and Bluetooth first: nothing here waits for GPS or for the texts.
         scope.launch {
             val ok = s.deliver()
             if (ok != null) delivered(ok)
@@ -227,11 +247,25 @@ class SosService : Service() {
                 s.startMesh { delivered(it) }
             }
         }
+
+        if (!resumed) {
+            // Texted at once with the position the phone already has; a precise one follows when GPS has it.
+            val here = fix.value ?: LocationHub.cached(this)
+            val vehicle = trip?.plate?.let { " I'm in vehicle $it." } ?: ""
+            val logId = SmsFallback.text(
+                this, "SOS",
+                "SOS from ${who()}: I need help.$vehicle${live(alertId)}${linkText(here, "Map")}",
+                here?.lat, here?.lon,
+            )
+            prefs.sosLogId = logId
+            _lastLogId.value = logId
+            SmsFallback.preciseFollowUp(this, scope, who(), here, fix)
+        }
     }
 
     private suspend fun again(source: String) {
         prefs.sosHidden = false
-        val here = currentFix()
+        val here = fix.value ?: LocationHub.cached(this)
         val logId = SmsFallback.text(
             this, "SOS sent again",
             "SOS again from ${who()}: I still need help.${prefs.sosAlertId?.let { live(it) }.orEmpty()}${linkText(here, "Map")}",
@@ -315,7 +349,7 @@ class SosService : Service() {
 
     private fun live(alertId: String) = SmsFallback.trackLink(alertId)?.let { " Live: $it" }.orEmpty()
 
-    private fun linkText(f: Fix?, label: String) = if (f == null) "" else " $label: ${SmsFallback.mapLink(f.lat, f.lon)}"
+    private fun linkText(f: Fix?, label: String) = SmsFallback.mapText(f, label)
 
     private fun buzz() {
         runCatching {
@@ -326,6 +360,7 @@ class SosService : Service() {
     override fun onDestroy() {
         runCatching { unregisterReceiver(screenToggles) }
         runCatching { unregisterReceiver(battery) }
+        runCatching { unregisterReceiver(bluetoothOn) }
         runCatching { wakeLock?.release() }
         scope.cancel()
         if (instance === this) instance = null

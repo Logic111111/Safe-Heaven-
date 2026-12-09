@@ -276,9 +276,13 @@
     <string name="sos_siren_stop">Stop siren</string>
     <string name="sos_started_ago">Started %1$d:%2$02d ago</string>
     <string name="sos_texting">Texting your contacts…</string>
+    <string name="sos_bt_turn_on">Turn on Bluetooth</string>
+    <string name="sos_bt_off">Bluetooth is off, so phones nearby cannot pick up your SOS when there is no internet.</string>
     <string name="sos_title">Your SOS is active</string>
     <string name="svc_havens">%1$d safe havens nearby were alerted. Your live location is being shared.</string>
     <string name="svc_offline">No internet. Your contacts were texted, and nearby Safe Heaven phones are being alerted over Bluetooth. Retrying every 15 s.</string>
+    <string name="svc_no_nearby">No phone nearby has picked up your SOS yet. Your texts are still going out. Call %1$s if you can.</string>
+    <string name="svc_reached_nearby">Your SOS reached Safe Heaven through a phone nearby. Help is being alerted.</string>
     <string name="svc_reached">Your alert reached Safe Heaven. Your live location is being shared.</string>
     <string name="svc_sending">Sending your SOS…</string>
     <string name="svc_still_active">Your SOS is still active.</string>
@@ -300,8 +304,8 @@
     <string name="tools_bt_test">Re-run Bluetooth test</string>
     <string name="tools_force_end">Force end the current trip</string>
     <string name="tools_force_end_body">Ends the trip from any state, even during an alarm. No \"arrived safely\" text is sent.</string>
-    <string name="tools_gateway">Gateway phone</string>
-    <string name="tools_gateway_body">Ignore direct packets (hops = 0); upload only relayed ones (hops ≥ 1).</string>
+    <string name="tools_gateway">Demo only: ignore direct Bluetooth SOS</string>
+    <string name="tools_gateway_body">Keep this OFF. While on, this phone does not pass on an SOS it hears directly, only relayed ones (hops ≥ 1).</string>
     <string name="tools_gpx_error">Couldn\'t read GPX: %1$s</string>
     <string name="tools_hide">Hide testing tools</string>
     <string name="tools_no_events">No events yet.</string>
@@ -394,6 +398,7 @@
     <string name="vol_community">Volunteers active today: %1$d</string>
     <string name="vol_notif_title">Someone near you needs help</string>
     <string name="vol_notif_text">A Safe Heaven member %1$d m away pressed SOS. Tap to see where.</string>
+    <string name="vol_push_text">A Safe Heaven member within 1 km of you pressed SOS. Tap to see where.</string>
     <string name="vol_help_title">Someone needs help</string>
     <string name="vol_help_sub">A Safe Heaven member near you pressed SOS</string>
     <string name="vol_closed">This alert has ended. Thank you for being ready to help.</string>
@@ -454,4 +459,10 @@
     <string name="xiaomi_sms_title">Xiaomi, Redmi or POCO phone?</string>
     <string name="xiaomi_sms_body">These phones block texts sent in the background unless you allow it. Open the screen, find \"Send SMS\" (it may be called \"Service SMS\") and choose Allow. Without it your SOS texts may not go out while the app is closed.</string>
     <string name="xiaomi_sms_open">Allow texts in the background</string>
+    <string name="gw_title">Offline SOS by SMS</string>
+    <string name="gw_body">With no internet, your SOS is also texted to Safe Heaven\'s SMS number, which passes it to safe havens and volunteers. It works anywhere with mobile signal. The text carries a signed code that only the server can check. Leave the number blank to use Safe Heaven\'s own.</string>
+    <string name="gw_number">Gateway number (blank = Safe Heaven\'s)</string>
+    <string name="gw_mode_title">This phone is a gateway</string>
+    <string name="gw_mode_body">Receives members\' SOS texts and forwards them over this phone\'s internet. Keep it charged and online.</string>
+    <string name="gw_permission">Allow Safe Heaven to receive SMS to use gateway mode. On an app installed outside the Play Store, first open App info, tap the menu and choose Allow restricted settings.</string>
 </resources>

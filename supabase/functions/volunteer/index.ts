@@ -6,7 +6,7 @@
 // A volunteer learns as little as possible: an opaque per-volunteer ref (never the alert id, which unlocks her
 // tracking page), and her position only to ~100 m until answering "I'm on my way", which she sees with the name.
 // shortcut: anyone can sign in anonymously and volunteer; verify volunteers (phone OTP, ID) before a public launch.
-import { admin, caller, CORS, hex, json, wkt } from "../_shared/common.ts";
+import { admin, caller, CORS, hex, json, metres, wkt } from "../_shared/common.ts";
 
 const RADIUS_M = 1000;
 const MIN_GAP_MS = 5_000; // one ping per volunteer per 5 s
@@ -15,12 +15,6 @@ const MAX_SPEED = 60; // m/s (~216 km/h) between pings; faster means scanning th
 const rough = (x: number) => Math.round(x * 1000) / 1000;
 const isCoord = (lat: unknown, lon: unknown) =>
   typeof lat === "number" && typeof lon === "number" && Math.abs(lat) <= 90 && Math.abs(lon) <= 180;
-
-function metres(aLat: number, aLon: number, bLat: number, bLon: number) {
-  const r = Math.PI / 180;
-  const h = Math.sin(((bLat - aLat) * r) / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(((bLon - aLon) * r) / 2) ** 2;
-  return 2 * 6371000 * Math.asin(Math.sqrt(h));
-}
 
 const refOf = async (alertId: string, me: string) =>
   hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${alertId}|${me}`)))).slice(0, 32);
@@ -36,7 +30,7 @@ Deno.serve(async (req) => {
 
   if (b.off === true) {
     // Marked, not deleted: deleting would let leave-and-rejoin skip the rate limit and the jump check.
-    await db.from("volunteers").update({ left_at: new Date().toISOString() }).eq("user_id", me.id);
+    await db.from("volunteers").update({ left_at: new Date().toISOString(), push_token: null }).eq("user_id", me.id);
     return json({ ok: true });
   }
   const { data: prev } = await db.from("volunteers").select("lat, lon, seen_at, left_at").eq("user_id", me.id).maybeSingle();
@@ -65,7 +59,20 @@ Deno.serve(async (req) => {
       return json({ error: "position jumped" }, 403);
     }
   }
-  const { error } = await db.from("volunteers").upsert({ user_id: me.id, lat, lon, location: wkt(lat, lon), seen_at: new Date().toISOString(), left_at: null });
+  const row: Record<string, unknown> = { user_id: me.id, lat, lon, location: wkt(lat, lon), seen_at: new Date().toISOString(), left_at: null };
+  // Where to push an SOS nearby (Firebase token). Older apps send none; their stored token, if any, is kept.
+  const pushToken = typeof b.push_token === "string" && b.push_token.length <= 4096 ? b.push_token : null;
+  if (pushToken) {
+    row.push_token = pushToken;
+    // The same phone under an earlier account must not get every alert twice.
+    await db.from("volunteers").update({ push_token: null }).eq("push_token", pushToken).neq("user_id", me.id);
+  }
+  let { error } = await db.from("volunteers").upsert(row);
+  if (error?.code === "23503") {
+    // The account has no profile yet (its sign-in was renewed into a new account): create a bare one and retry.
+    await db.from("users").upsert({ id: me.id }, { onConflict: "id", ignoreDuplicates: true });
+    ({ error } = await db.from("volunteers").upsert(row));
+  }
   if (error) return json({ error: error.message }, 500);
   if (Math.random() < 0.05) {
     // Left volunteers only need keeping while the 10-minute jump window lasts; the rest after a week of silence.

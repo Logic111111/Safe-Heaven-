@@ -38,7 +38,9 @@
 
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
-    <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
+    <!-- Relay scan never derives location; with this flag Android 12+ delivers SOS packets even with Location off -->
+    <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" tools:targetApi="s" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
     <!-- Paired wristband may start the SOS while the phone is locked (background FGS start) -->
@@ -116,6 +118,19 @@
             android:name=".band.BandService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- "SOS nearby" pushes to volunteers (Firebase Cloud Messaging) -->
+        <service android:name=".sos.PushService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="nearby_sos" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_sync" />
 
         <receiver android:name=".mesh.MeshScanReceiver" android:exported="false" />
         <receiver android:name=".trip.SmsSentReceiver" android:exported="false" />

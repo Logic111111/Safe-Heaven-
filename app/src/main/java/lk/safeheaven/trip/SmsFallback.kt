@@ -9,8 +9,13 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.telephony.SmsManager
 import android.telephony.SubscriptionManager
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import lk.safeheaven.BuildConfig
+import lk.safeheaven.core.Fix
 import lk.safeheaven.core.SmsRetry
+import kotlin.math.roundToInt
 import lk.safeheaven.data.AlertLog
 import lk.safeheaven.data.Prefs
 import java.util.Locale
@@ -31,9 +36,30 @@ object SmsFallback {
     fun mapLink(lat: Double, lon: Double): String =
         String.format(Locale.US, "https://maps.google.com/?q=%.6f,%.6f", lat, lon)
 
+    /** " Map (±6 m): <link>", or "" without a position: contacts see how exact the position is. */
+    fun mapText(f: Fix?, label: String = "Map"): String =
+        if (f == null) "" else " $label (±${f.accuracyM.roundToInt().coerceAtLeast(1)} m): ${mapLink(f.lat, f.lon)}"
+
+    /**
+     * Alert texts go out at once with whatever position the phone has. If that was missing or vaguer than
+     * 10 m, this texts the circle again as soon as GPS reaches 5 m, or with the sharpest fix of the next 90 s
+     * when it is clearly better.
+     */
+    fun preciseFollowUp(context: Context, scope: CoroutineScope, who: String, first: Fix?, fixes: Flow<Fix?>) {
+        if (first != null && first.accuracyM <= 10f) return
+        scope.launch {
+            val best = LocationHub.precise(fixes, targetM = 5f, maxWaitMs = 90_000) ?: return@launch
+            if (first != null && best.accuracyM > first.accuracyM - 5f) return@launch
+            text(context, "Exact location", "$who's exact location now.${mapText(best)}", best.lat, best.lon)
+        }
+    }
+
     /** Logs the alert as [kind], texts [body] to all contacts and returns the log entry id. */
-    fun text(context: Context, kind: String, body: String, lat: Double?, lon: Double?): String {
-        val contacts = Prefs.get(context).contacts
+    fun text(context: Context, kind: String, body: String, lat: Double?, lon: Double?): String =
+        textTo(context, kind, Prefs.get(context).contacts, body, lat, lon)
+
+    /** Same as [text] for other recipients (the SMS gateway), with the same log and retries. */
+    fun textTo(context: Context, kind: String, contacts: List<lk.safeheaven.data.Contact>, body: String, lat: Double?, lon: Double?): String {
         val id = AlertLog.add(context, kind, lat, lon, contacts, body)
         contacts.forEach { send(context, id, it.name, it.phone, body) }
         return id
@@ -44,13 +70,14 @@ object SmsFallback {
      * retry gap has passed. Called every 30 s by the always-on guard, so texts go out as soon as the
      * phone has signal again, even with the app closed.
      */
-    fun retryDue(context: Context) {
+    /** [signalBack]: mobile signal just returned, so failed texts go now instead of after their backoff. */
+    fun retryDue(context: Context, signalBack: Boolean = false) {
         val now = System.currentTimeMillis()
         for (e in AlertLog.entries.value) {
             val body = e.body ?: continue
             for (c in e.contacts) {
                 val failed = c.status.startsWith("Failed")
-                if (!SmsRetry.due(failed, c.status == AlertLog.SENDING, c.attempts, c.lastTryMs, e.timeMs, now)) continue
+                if (!SmsRetry.due(failed, c.status == AlertLog.SENDING, c.attempts, c.lastTryMs, e.timeMs, now, signalBack)) continue
                 TripBus.log("SMS retry ${c.attempts + 1} to ${c.name} (${e.kind})")
                 AlertLog.markSending(context, e.id, c.phone)
                 send(context, e.id, c.name, c.phone, body)
