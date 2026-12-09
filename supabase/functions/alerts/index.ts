@@ -4,6 +4,7 @@
 // haven_alerts and pushes Realtime.
 import { admin, caller, CORS, json, wkt } from "../_shared/common.ts";
 import { mapsLink, smsContacts } from "../_shared/sms.ts";
+import { afterResponse, pushSosNearby } from "../_shared/push.ts";
 
 // A real position: numbers in range, and not 0,0 (what an app with no GPS fix used to send).
 const isFix = (lat: unknown, lon: unknown): boolean =>
@@ -37,6 +38,9 @@ Deno.serve(async (req) => {
   let { data: existing } = await db.from("alerts").select("id, user_id, location").eq("id", b.alert_id).maybeSingle();
   let created = false;
   if (!existing) {
+    // A phone whose sign-in was renewed into a new account may not have registered it yet: give the account a
+    // bare profile so the alert is never refused (the app fills in her name and circle when it re-registers).
+    await db.from("users").upsert({ id: me.id }, { onConflict: "id", ignoreDuplicates: true });
     const { error } = await db.from("alerts").insert({
       id: b.alert_id,
       user_id: me.id,
@@ -61,6 +65,9 @@ Deno.serve(async (req) => {
     // First real position for an alert raised without one: this update pages the havens (DB trigger).
     await db.from("alerts").update({ location: wkt(b.lat, b.lon) }).eq("id", b.alert_id);
   }
+  // Volunteers within 1 km are pushed the moment the SOS has a position (once: when it is created with one, or
+  // when its first one arrives).
+  if (hasFix && (created || (existing && !existing.location))) afterResponse(pushSosNearby(db, me.id, b.lat, b.lon));
 
   const points = [
     ...(hasFix ? [{ t: b.started_at ?? new Date().toISOString(), lat: b.lat, lon: b.lon, accuracy_m: b.accuracy_m }] : []),

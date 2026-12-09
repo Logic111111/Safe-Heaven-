@@ -7,3 +7,5 @@ app/release/
 *.jks
 supabase/.temp/
 supabase/.env
+# Firebase service-account key: a server secret, never commit
+firebase-admin.json

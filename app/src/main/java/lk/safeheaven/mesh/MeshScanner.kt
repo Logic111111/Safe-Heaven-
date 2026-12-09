@@ -48,7 +48,8 @@ class MeshScanner(context: Context) {
 
     private fun settings(): ScanSettings {
         val b = ScanSettings.Builder()
-            .setScanMode(ScanSettings.SCAN_MODE_LOW_POWER)
+            // Balanced: listens about 1 s in every 4 s (low power was 0.5 s in 5 s), so an SOS nearby is heard sooner.
+            .setScanMode(ScanSettings.SCAN_MODE_BALANCED)
         if (Build.VERSION.SDK_INT >= 23) {
             b.setCallbackType(ScanSettings.CALLBACK_TYPE_ALL_MATCHES)
                 .setMatchMode(ScanSettings.MATCH_MODE_AGGRESSIVE)
@@ -70,6 +71,16 @@ class MeshScanner(context: Context) {
             TripBus.log("mesh scan failed: ${it.message}")
             false
         }
+    }
+
+    /**
+     * Android quietly downgrades a Bluetooth scan that has run for about 30 minutes to "opportunistic" (it then
+     * hears almost nothing), which is why relaying worked at first and then stopped. The guard restarts it
+     * every 20 minutes.
+     */
+    fun restart(): Boolean {
+        stop()
+        return start()
     }
 
     @SuppressLint("MissingPermission")

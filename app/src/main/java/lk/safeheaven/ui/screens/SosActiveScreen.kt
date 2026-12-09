@@ -1,7 +1,10 @@
 package lk.safeheaven.ui.screens
 
+import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -81,6 +84,7 @@ fun SosActiveScreen(onHome: () -> Unit) {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var verifying by remember { mutableStateOf(false) }
     var sentAgain by remember { mutableStateOf(false) }
+    val btAdapter = remember { ctx.getSystemService(BluetoothManager::class.java)?.adapter }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
     val entry = entries.firstOrNull { it.id == logId }
 
@@ -113,6 +117,18 @@ fun SosActiveScreen(onHome: () -> Unit) {
                 Text(stringResource(R.string.sos_started_ago, s / 60, s % 60), style = MaterialTheme.typography.bodyMedium, color = Sh.Muted)
             }
             Text(status ?: stringResource(R.string.sos_active_short), style = MaterialTheme.typography.bodyMedium, color = Sh.Bone, textAlign = TextAlign.Center)
+
+            // Airplane Mode often turns Bluetooth off, and then no phone nearby can relay her SOS. Re-checked each second.
+            if (btAdapter != null && !btAdapter.isEnabled) {
+                GlassCard(Modifier.fillMaxWidth()) {
+                    Text(stringResource(R.string.sos_bt_off), style = MaterialTheme.typography.bodyMedium, color = Sh.Gold)
+                    GhostButton(stringResource(R.string.sos_bt_turn_on)) {
+                        // The system "turn on Bluetooth?" prompt; Bluetooth settings if this phone refuses it.
+                        runCatching { ctx.startActivity(Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                            .onFailure { ctx.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                    }
+                }
+            }
 
             if (responders.isNotEmpty()) {
                 GlassCard(Modifier.fillMaxWidth()) {

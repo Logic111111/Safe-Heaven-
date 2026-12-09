@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gateway edition only: receives members' offline SOS texts and forwards them to the server. Kept out of the
+     normal app because Google Play Protect blocks sideloaded apps that ask to receive SMS. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.RECEIVE_SMS" />
+    <application>
+        <!-- Only the system may deliver incoming texts here (BROADCAST_SMS). -->
+        <receiver
+            android:name="lk.safeheaven.mesh.SmsGatewayReceiver"
+            android:exported="true"
+            android:permission="android.permission.BROADCAST_SMS">
+            <intent-filter>
+                <action android:name="android.provider.Telephony.SMS_RECEIVED" />
+            </intent-filter>
+        </receiver>
+    </application>
+</manifest>

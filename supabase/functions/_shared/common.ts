@@ -34,6 +34,13 @@ export const fromHex = (s: string) => new Uint8Array(s.match(/../g)?.map((h) => 
 export const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
 export const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
+/** Great-circle distance in metres. */
+export function metres(aLat: number, aLon: number, bLat: number, bLon: number): number {
+  const r = Math.PI / 180;
+  const h = Math.sin(((bLat - aLat) * r) / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(((bLon - aLon) * r) / 2) ** 2;
+  return 2 * 6371000 * Math.asin(Math.sqrt(h));
+}
+
 export function wkt(lat: number, lon: number): string {
   return `SRID=4326;POINT(${lon} ${lat})`;
 }

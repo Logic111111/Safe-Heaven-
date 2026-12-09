@@ -60,6 +60,16 @@ class Prefs private constructor(context: Context) {
         get() = sp.getBoolean("volunteer", false)
         set(v) = sp.edit().putBoolean("volunteer", v).apply()
 
+    /** Where this phone texts its SOS when it has no internet: a phone running Safe Heaven as an SMS gateway. */
+    var gatewayNumber: String
+        get() = sp.getString("gateway_number", "") ?: ""
+        set(v) = sp.edit().putString("gateway_number", v).apply()
+
+    /** This phone forwards SOS texts it receives from other members to the server (it needs internet). */
+    var smsGateway: Boolean
+        get() = sp.getBoolean("sms_gateway", false)
+        set(v) = sp.edit().putBoolean("sms_gateway", v).apply()
+
     var bluetoothTestPassed: Boolean
         get() = sp.getBoolean("bt_test_passed", false)
         set(v) = sp.edit().putBoolean("bt_test_passed", v).apply()
@@ -96,8 +106,14 @@ class Prefs private constructor(context: Context) {
     }
 
     // ── mesh identity ──
+    /**
+     * This phone's permanent Bluetooth SOS id, made here on first use so even packets sent before it could register
+     * carry the id it registers with (the server keeps the phone's id; relays retry held packets for 10 minutes).
+     */
     var meshSenderId: Long
-        get() = sp.getLong("mesh_sender_id", -1L)
+        @Synchronized get() = sp.getLong("mesh_sender_id", -1L).takeIf { it > 0 }
+            ?: ((java.security.SecureRandom().nextInt().toLong() and 0xFFFFFFFFL).coerceAtLeast(1L))
+                .also { sp.edit().putLong("mesh_sender_id", it).commit() }
         set(v) = sp.edit().putLong("mesh_sender_id", v).apply()
 
     var meshKeysWrapped: String?

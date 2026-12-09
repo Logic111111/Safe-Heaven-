@@ -21,6 +21,14 @@ class SmsRetryTest {
     }
 
     @Test
+    fun `signal coming back sends a failed text at once, but never a sent or in-flight one`() {
+        assertTrue(SmsRetry.due(true, false, 5, t0, t0, t0 + 5_000, signalBack = true), "no 8 minute wait")
+        assertFalse(SmsRetry.due(false, false, 1, t0, t0, t0 + 5_000, signalBack = true), "already sent")
+        assertFalse(SmsRetry.due(false, true, 1, t0, t0, t0 + 5_000, signalBack = true), "the radio may still answer")
+        assertFalse(SmsRetry.due(true, false, 8, t0, t0, t0 + 5_000, signalBack = true), "the cap still holds")
+    }
+
+    @Test
     fun `sent and delivered texts are never resent`() {
         assertFalse(SmsRetry.due(false, false, 1, t0, t0, t0 + 3_600_000))
     }

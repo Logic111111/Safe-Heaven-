@@ -37,5 +37,6 @@ class SafeHeavenApp : Application() {
         })
         // Every installed instance is a relay for strangers' packets (hardware-filtered, screen-off safe).
         if (Prefs.get(this).onboarded) MeshScanner(this).start()
+        lk.safeheaven.net.Reconnect.watch(this)
     }
 }

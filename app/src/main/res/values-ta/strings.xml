@@ -276,9 +276,13 @@
     <string name="sos_siren_stop">சைரனை நிறுத்து</string>
     <string name="sos_started_ago">%1$d:%2$02d முன் தொடங்கியது</string>
     <string name="sos_texting">உங்கள் தொடர்புகளுக்குக் குறுஞ்செய்தி அனுப்புகிறது…</string>
+    <string name="sos_bt_turn_on">Bluetooth-ஐ இயக்கு</string>
+    <string name="sos_bt_off">Bluetooth அணைக்கப்பட்டுள்ளது, எனவே இணையம் இல்லாதபோது அருகிலுள்ள தொலைபேசிகள் உங்கள் SOS-ஐப் பெற முடியாது.</string>
     <string name="sos_title">உங்கள் SOS இயக்கத்தில் உள்ளது</string>
     <string name="svc_havens">அருகிலுள்ள %1$d பாதுகாப்பு இடங்கள் எச்சரிக்கப்பட்டன. உங்கள் நேரடி இருப்பிடம் பகிரப்படுகிறது.</string>
     <string name="svc_offline">இணையம் இல்லை. உங்கள் தொடர்புகளுக்குக் குறுஞ்செய்தி சென்றது, அருகிலுள்ள Safe Heaven தொலைபேசிகள் புளூடூத் மூலம் எச்சரிக்கப்படுகின்றன. ஒவ்வொரு 15 விநாடிக்கும் மீண்டும் முயல்கிறது.</string>
+    <string name="svc_no_nearby">அருகிலுள்ள எந்தத் தொலைபேசியும் இன்னும் உங்கள் SOS-ஐப் பெறவில்லை. உங்கள் குறுஞ்செய்திகள் இன்னும் அனுப்பப்படுகின்றன. முடிந்தால் %1$s-ஐ அழையுங்கள்.</string>
+    <string name="svc_reached_nearby">உங்கள் SOS அருகிலுள்ள ஒரு தொலைபேசி வழியாக Safe Heaven-ஐ அடைந்தது. உதவிக்கு எச்சரிக்கப்படுகிறது.</string>
     <string name="svc_reached">உங்கள் எச்சரிக்கை Safe Heaven-ஐ அடைந்தது. உங்கள் நேரடி இருப்பிடம் பகிரப்படுகிறது.</string>
     <string name="svc_sending">உங்கள் SOS அனுப்புகிறது…</string>
     <string name="svc_still_active">உங்கள் SOS இன்னும் இயக்கத்தில் உள்ளது.</string>
@@ -300,8 +304,8 @@
     <string name="tools_bt_test">புளூடூத் சோதனையை மீண்டும் இயக்கு</string>
     <string name="tools_force_end">தற்போதைய பயணத்தை உடனே முடி</string>
     <string name="tools_force_end_body">எச்சரிக்கையின் போதும், எந்த நிலையிலிருந்தும் பயணத்தை முடிக்கும். \"பாதுகாப்பாக வந்தடைந்தார்\" செய்தி அனுப்பப்படாது.</string>
-    <string name="tools_gateway">நுழைவாயில் தொலைபேசி</string>
-    <string name="tools_gateway_body">நேரடி பொதிகளைப் புறக்கணி (hops = 0); மறுஒலிபரப்பியவற்றை மட்டும் பதிவேற்று (hops ≥ 1).</string>
+    <string name="tools_gateway">செயல்விளக்கத்திற்கு மட்டும்: நேரடி Bluetooth SOS-ஐப் புறக்கணி</string>
+    <string name="tools_gateway_body">இதை அணைத்தே வைக்கவும். இயக்கத்தில் இருக்கும்போது, இந்தத் தொலைபேசி நேரடியாகக் கேட்கும் SOS-ஐ அனுப்பாது; மறுஒலிபரப்பியவற்றை மட்டுமே அனுப்பும் (hops ≥ 1).</string>
     <string name="tools_gpx_error">GPX-ஐப் படிக்க முடியவில்லை: %1$s</string>
     <string name="tools_hide">சோதனைக் கருவிகளை மறை</string>
     <string name="tools_no_events">இன்னும் நிகழ்வுகள் இல்லை.</string>
@@ -394,6 +398,7 @@
     <string name="vol_community">இன்று செயலில் உள்ள தன்னார்வலர்கள்: %1$d</string>
     <string name="vol_notif_title">உங்கள் அருகில் ஒருவருக்கு உதவி தேவை</string>
     <string name="vol_notif_text">%1$d மீ தொலைவில் உள்ள Safe Heaven உறுப்பினர் SOS அழுத்தியுள்ளார். இடத்தைப் பார்க்கத் தட்டவும்.</string>
+    <string name="vol_push_text">உங்களிடமிருந்து 1 கி.மீ.க்குள் உள்ள Safe Heaven உறுப்பினர் SOS அழுத்தியுள்ளார். இடத்தைப் பார்க்கத் தட்டவும்.</string>
     <string name="vol_help_title">ஒருவருக்கு உதவி தேவை</string>
     <string name="vol_help_sub">உங்கள் அருகிலுள்ள Safe Heaven உறுப்பினர் SOS அழுத்தியுள்ளார்</string>
     <string name="vol_closed">இந்த எச்சரிக்கை முடிந்துவிட்டது. உதவத் தயாராக இருந்ததற்கு நன்றி.</string>
@@ -454,4 +459,10 @@
     <string name="xiaomi_sms_title">Xiaomi, Redmi அல்லது POCO தொலைபேசியா?</string>
     <string name="xiaomi_sms_body">நீங்கள் அனுமதிக்காவிட்டால் இந்தத் தொலைபேசிகள் பின்னணியில் அனுப்பப்படும் குறுஞ்செய்திகளைத் தடுக்கும். திரையைத் திறந்து \"Send SMS\" (\"Service SMS\" என இருக்கலாம்) என்பதைக் கண்டு Allow என்பதைத் தேர்ந்தெடுக்கவும். இல்லையெனில் செயலி மூடியிருக்கும்போது உங்கள் SOS செய்திகள் செல்லாமல் போகலாம்.</string>
     <string name="xiaomi_sms_open">பின்னணியில் குறுஞ்செய்திகளை அனுமதிக்கவும்</string>
+    <string name="gw_title">SMS வழியாக இணையமின்றி SOS</string>
+    <string name="gw_body">இணையம் இல்லாதபோது, உங்கள் SOS Safe Heaven குறுஞ்செய்தி எண்ணுக்கும் அனுப்பப்படும்; அது பாதுகாப்பு இடங்களுக்கும் தன்னார்வலர்களுக்கும் அனுப்பும். கைபேசி சிக்னல் உள்ள எங்கும் செயல்படும். செய்தியில் சேவையகம் மட்டுமே சரிபார்க்கக்கூடிய கையொப்பமிட்ட குறியீடு உள்ளது. Safe Heaven எண்ணைப் பயன்படுத்த எண்ணை வெறுமையாக விடுங்கள்.</string>
+    <string name="gw_number">நுழைவாயில் எண் (வெறுமை = Safe Heaven எண்)</string>
+    <string name="gw_mode_title">இந்தத் தொலைபேசி ஒரு நுழைவாயில்</string>
+    <string name="gw_mode_body">உறுப்பினர்களின் SOS குறுஞ்செய்திகளைப் பெற்று இந்தத் தொலைபேசியின் இணையம் வழியாக அனுப்பும். சார்ஜ் செய்து இணையத்தில் வைத்திருங்கள்.</string>
+    <string name="gw_permission">நுழைவாயில் முறையைப் பயன்படுத்த Safe Heaven SMS பெற அனுமதியுங்கள். Play Store அல்லாமல் நிறுவிய செயலியில், முதலில் App info திறந்து மெனுவில் Allow restricted settings என்பதைத் தேர்ந்தெடுக்கவும்.</string>
 </resources>

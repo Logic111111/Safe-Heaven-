@@ -33,28 +33,26 @@ class MeshBroadcaster(private val context: Context) {
         flags: () -> Int,
     ) {
         if (job?.isActive == true) return
-        val keys = KeyVault.meshKeys(prefs)
-        val senderId = prefs.meshSenderId.coerceAtLeast(0)
+        MeshAcks.reset()
         job = scope.launch(Dispatchers.Default) {
             var sendPlate = false
+            var wasOn: Boolean? = null
+            var first = true
             while (isActive) {
-                val body = if (sendPlate) {
-                    MeshPacket.Body.Plate(plate)
-                } else {
-                    val f = fix()
-                    MeshPacket.Body.Location(
-                        lat = f?.lat ?: 0.0,
-                        lon = f?.lon ?: 0.0,
-                        secondsSincePanic = ((System.currentTimeMillis() - panicStartMs) / 1000).toInt(),
-                        accuracyM = (f?.accuracyM ?: 0f).toInt(),
-                        batteryPct = batteryPct(),
-                        flags = flags(),
-                    )
+                // Airplane Mode often switches Bluetooth off: keep waiting and start the moment it is back on.
+                val on = advertiser.enabled
+                if (on != wasOn) {
+                    TripBus.log(if (on) "Bluetooth on: broadcasting SOS to phones nearby" else "Bluetooth is off: phones nearby cannot hear this SOS")
+                    if (!on) advertiser.stop() // the set died with Bluetooth; a fresh one starts when it is back
+                    wasOn = on
                 }
-                val counter = prefs.nextMeshCounter()
-                val packet = MeshPacket.encode(keys, senderId, counter, MeshPacket.INITIAL_TTL, body)
-                advertiser.broadcast(packet)
-                sendPlate = !sendPlate
+                if (on) {
+                    val packet = if (sendPlate) platePacket(prefs, plate)
+                    else locationPacket(prefs, panicStartMs, fix(), batteryPct(), flags())
+                    if (first) { MeshPacket.parseHeader(packet)?.let { MeshAcks.expectFrom(it.counter) }; first = false }
+                    advertiser.broadcast(packet)
+                    sendPlate = !sendPlate
+                }
                 delay(1_000)
             }
         }
@@ -66,5 +64,28 @@ class MeshBroadcaster(private val context: Context) {
         job = null
         advertiser.stop()
         TripBus.log("mesh broadcast stopped")
+    }
+
+    companion object {
+        /** A signed Type A (location) packet under the next counter; no fix yet = 0,0 (the server ignores that position). */
+        fun locationPacket(prefs: Prefs, panicStartMs: Long, f: Fix?, batteryPct: Int, flags: Int): ByteArray =
+            MeshPacket.encode(
+                KeyVault.meshKeys(prefs), prefs.meshSenderId, prefs.nextMeshCounter(), MeshPacket.INITIAL_TTL,
+                MeshPacket.Body.Location(
+                    lat = f?.lat ?: 0.0,
+                    lon = f?.lon ?: 0.0,
+                    secondsSincePanic = ((System.currentTimeMillis() - panicStartMs) / 1000).toInt(),
+                    accuracyM = (f?.accuracyM ?: 0f).toInt(),
+                    batteryPct = batteryPct,
+                    flags = flags,
+                ),
+            )
+
+        /** A signed Type B (vehicle plate) packet under the next counter. */
+        fun platePacket(prefs: Prefs, plate: String): ByteArray =
+            MeshPacket.encode(
+                KeyVault.meshKeys(prefs), prefs.meshSenderId, prefs.nextMeshCounter(), MeshPacket.INITIAL_TTL,
+                MeshPacket.Body.Plate(plate),
+            )
     }
 }

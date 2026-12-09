@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import lk.safeheaven.BuildConfig
 import lk.safeheaven.data.KeyVault
@@ -42,42 +44,64 @@ class SupabaseApi private constructor(private val context: Context) {
             caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
     }
 
+    /** Any network that claims internet, validated or not: worth one try when an alert is at stake. */
+    fun hasNetwork(): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
     // ───────────── auth (anonymous sign-in) ─────────────
 
     private fun storeSession(o: JSONObject) {
         prefs.accessToken = o.getString("access_token")
         prefs.refreshToken = o.optString("refresh_token")
         prefs.tokenExpiresAtMs = System.currentTimeMillis() + o.optLong("expires_in", 3600) * 1000
-        o.optJSONObject("user")?.optString("id")?.let { prefs.userId = it }
+        o.optJSONObject("user")?.optString("id")?.takeIf { it.isNotBlank() }?.let { id ->
+            // A different account has no profile on the server yet: register it again before the next call.
+            if (id != prefs.userId) prefs.registered = false
+            prefs.userId = id
+        }
     }
 
-    /** Returns a valid access token, signing in anonymously or refreshing when needed. */
-    suspend fun token(): String = withContext(Dispatchers.IO) {
-        val current = prefs.accessToken
-        if (current != null && prefs.tokenExpiresAtMs - System.currentTimeMillis() > 120_000) return@withContext current
-        val refresh = prefs.refreshToken
-        if (!refresh.isNullOrBlank()) {
-            runCatching {
-                storeSession(
-                    exec(
-                        Request.Builder().url("$base/auth/v1/token?grant_type=refresh_token")
-                            .header("apikey", anon)
-                            .post(JSONObject().put("refresh_token", refresh).toString().toRequestBody(jsonType))
-                            .build(),
-                    ),
-                )
-                return@withContext prefs.accessToken!!
+    // One sign-in renewal at a time: each refresh token works once, so two renewals racing would make the
+    // loser fail and (before this lock) quietly sign up a brand-new account that had no profile.
+    private val tokenLock = Mutex()
+
+    /** Returns a valid access token, refreshing when needed; signs up anew only if the session itself is dead. */
+    suspend fun token(): String = tokenLock.withLock {
+        withContext(Dispatchers.IO) {
+            val current = prefs.accessToken
+            if (current != null && prefs.tokenExpiresAtMs - System.currentTimeMillis() > 120_000) return@withContext current
+            val refresh = prefs.refreshToken
+            if (!refresh.isNullOrBlank()) {
+                try {
+                    storeSession(
+                        exec(
+                            Request.Builder().url("$base/auth/v1/token?grant_type=refresh_token")
+                                .header("apikey", anon)
+                                .post(JSONObject().put("refresh_token", refresh).toString().toRequestBody(jsonType))
+                                .build(),
+                        ),
+                    )
+                    return@withContext prefs.accessToken!!
+                } catch (e: ApiException) {
+                    // 400/401: the session was revoked or its token already used, so a new account is the only way on.
+                    // Anything else (5xx) is passing trouble: keep this account and let the caller retry.
+                    if (e.code != 400 && e.code != 401) throw e
+                }
+                // A plain network failure (IOException) is not caught: it propagates and the account is kept.
             }
+            storeSession(
+                exec(
+                    Request.Builder().url("$base/auth/v1/signup")
+                        .header("apikey", anon)
+                        .post("{}".toRequestBody(jsonType))
+                        .build(),
+                ),
+            )
+            prefs.accessToken!!
         }
-        storeSession(
-            exec(
-                Request.Builder().url("$base/auth/v1/signup")
-                    .header("apikey", anon)
-                    .post("{}".toRequestBody(jsonType))
-                    .build(),
-            ),
-        )
-        prefs.accessToken!!
     }
 
     private fun exec(req: Request, client: OkHttpClient = http): JSONObject {
@@ -116,7 +140,7 @@ class SupabaseApi private constructor(private val context: Context) {
             .put("phone", prefs.phone)
             .put("mesh_key", Prefs.b64(key))
             .put("contacts", contacts)
-        if (prefs.meshSenderId >= 0) payload.put("mesh_sender_id", prefs.meshSenderId)
+        payload.put("mesh_sender_id", prefs.meshSenderId) // the id it broadcasts with; the server keeps it
         val res = function("register", payload)
         val id = res.getLong("mesh_sender_id")
         prefs.meshSenderId = id
@@ -220,9 +244,12 @@ class SupabaseApi private constructor(private val context: Context) {
 
     // ───────────── volunteer community ─────────────
 
-    /** Shares her rough position as a volunteer; returns open SOS alerts within 1 km and the community size. */
-    suspend fun volunteerPing(lat: Double, lon: Double): JSONObject =
-        function("volunteer", JSONObject().put("lat", lat).put("lon", lon), 10_000)
+    /**
+     * Shares her rough position as a volunteer (and [pushToken], where the server pushes an SOS nearby); returns
+     * open SOS alerts within 1 km and the community size.
+     */
+    suspend fun volunteerPing(lat: Double, lon: Double, pushToken: String? = null): JSONObject =
+        function("volunteer", JSONObject().put("lat", lat).put("lon", lon).apply { pushToken?.let { put("push_token", it) } }, 10_000)
 
     /** "I'm on my way": the person in danger sees her first name on the SOS screen. */
     suspend fun volunteerRespond(ref: String): JSONObject =
@@ -231,16 +258,15 @@ class SupabaseApi private constructor(private val context: Context) {
     suspend fun volunteerLeave(): JSONObject = function("volunteer", JSONObject().put("off", true), 10_000)
 
     /** Relay path: no user session needed, the packet's HMAC authenticates it. */
-    suspend fun meshRelay(packet: ByteArray, timeoutMs: Long = 4_000): JSONObject = withContext(Dispatchers.IO) {
+    /** [via] "sms" when the packet arrived as a text at this gateway phone, so the alert is marked as SMS-sourced. */
+    suspend fun meshRelay(packet: ByteArray, timeoutMs: Long = 4_000, via: String? = null): JSONObject = withContext(Dispatchers.IO) {
         val client = http.newBuilder().callTimeout(timeoutMs, TimeUnit.MILLISECONDS).build()
-        exec(
-            Request.Builder().url("$base/functions/v1/mesh-relay")
-                .header("apikey", anon)
-                .header("Authorization", "Bearer $anon")
-                .header("X-Device-Id", prefs.deviceId)
-                .post(packet.toRequestBody("application/octet-stream".toMediaType())).build(),
-            client,
-        )
+        val req = Request.Builder().url("$base/functions/v1/mesh-relay")
+            .header("apikey", anon)
+            .header("Authorization", "Bearer $anon")
+            .header("X-Device-Id", prefs.deviceId)
+        via?.let { req.header("X-Relay-Via", it) }
+        exec(req.post(packet.toRequestBody("application/octet-stream".toMediaType())).build(), client)
     }
 
     companion object {

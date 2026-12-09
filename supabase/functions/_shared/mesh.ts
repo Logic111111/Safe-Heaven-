@@ -1,5 +1,37 @@
 // Mirror of core/MeshPacket.kt (27-byte BLE packet).
 export const INITIAL_TTL = 5;
+export const TYPE_ACK = 2;
+
+/**
+ * Delivery receipt for her packet (core MeshPacket.ack): type ACK, TTL 0, empty body, MAC under her key. The relaying
+ * phone broadcasts it back; only her phone can check it. Test vector in core MeshPacketTest.
+ */
+export async function ackPacket(h: Header, keys: { hmac: Uint8Array }): Promise<Uint8Array> {
+  const p = new Uint8Array(27);
+  p[0] = (0xA << 4) | (1 << 2) | TYPE_ACK;
+  new DataView(p.buffer).setUint32(1, h.senderId, false);
+  p[5] = (h.counter >> 16) & 0xFF;
+  p[6] = (h.counter >> 8) & 0xFF;
+  p[7] = h.counter & 0xFF;
+  const macKey = await crypto.subtle.importKey("raw", keys.hmac, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", macKey, new Uint8Array([...p.slice(0, 8), ...p.slice(9, 23)])));
+  p.set(mac.slice(0, 4), 23);
+  return p;
+}
+
+/** Packets in an SOS text ("... SH1:<b64>:<b64>"), as core SmsRelayCode makes them. Anything else gives none. */
+export function smsPackets(text: string): Uint8Array[] {
+  const at = text.indexOf("SH1:");
+  if (at < 0) return [];
+  return text.slice(at + 4).trim().split(":").slice(0, 4).flatMap((part) => {
+    try {
+      const raw = Uint8Array.from(atob(part.trim()), (c) => c.charCodeAt(0));
+      return parseHeader(raw) ? [raw] : [];
+    } catch {
+      return [];
+    }
+  });
+}
 
 export interface Header { version: number; type: number; senderId: number; counter: number; ttl: number; hops: number }
 export type Body =
@@ -26,7 +58,7 @@ export async function decode(
   raw: Uint8Array, keys: { aes: Uint8Array; hmac: Uint8Array },
 ): Promise<{ header: Header; body: Body } | null> {
   const header = parseHeader(raw);
-  if (!header || header.version !== 1) return null;
+  if (!header || header.version !== 1 || header.type === TYPE_ACK) return null;
 
   // HMAC over header..counter (0..7) || ciphertext (9..22); TTL (8) excluded.
   const macKey = await crypto.subtle.importKey("raw", keys.hmac, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);

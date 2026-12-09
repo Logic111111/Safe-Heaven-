@@ -110,6 +110,8 @@ fun SettingsScreen(onBack: () -> Unit, onRedoSetup: () -> Unit) {
             }
         }
 
+        GatewayCard(prefs)
+
         if (tools) TestingTools(prefs) { tools = false; prefs.demoMode = false; taps = 0 }
 
         Text(
@@ -193,5 +195,38 @@ private fun TestingTools(prefs: Prefs, onHide: () -> Unit) {
         log.take(30).forEach { Text(it, style = MaterialTheme.typography.labelSmall.copy(fontFamily = Inter), color = Sh.Muted) }
         if (log.isEmpty()) Text(stringResource(R.string.tools_no_events), style = MaterialTheme.typography.bodySmall, color = Sh.Muted)
         GhostButton(stringResource(R.string.tools_hide), onClick = onHide)
+    }
+}
+
+/** Offline SOS by SMS: where this phone texts its SOS without internet, and whether this phone is a gateway itself. */
+@Composable
+private fun GatewayCard(prefs: Prefs) {
+    val ctx = LocalContext.current
+    var number by remember { mutableStateOf(prefs.gatewayNumber) }
+    var gateway by remember { mutableStateOf(prefs.smsGateway) }
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        gateway = ok
+        prefs.smsGateway = ok
+        if (!ok) Toast.makeText(ctx, ctx.getString(R.string.gw_permission), Toast.LENGTH_LONG).show()
+    }
+    GlassCard(Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.gw_title), style = MaterialTheme.typography.titleMedium, color = Sh.Bone)
+        Text(stringResource(R.string.gw_body), style = MaterialTheme.typography.bodySmall, color = Sh.Muted)
+        androidx.compose.material3.OutlinedTextField(
+            number,
+            { v -> number = v.filter { it.isDigit() || it == '+' }; prefs.gatewayNumber = number },
+            label = { Text(stringResource(R.string.gw_number)) }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Phone),
+        )
+        // Only the gateway edition can receive texts (see app/src/gateway/AndroidManifest.xml).
+        if (BuildConfig.BUILD_TYPE == "gateway") ToggleRow(stringResource(R.string.gw_mode_title), stringResource(R.string.gw_mode_body), gateway) { on ->
+            when {
+                !on -> { gateway = false; prefs.smsGateway = false }
+                ctx.checkSelfPermission(android.Manifest.permission.RECEIVE_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED -> {
+                    gateway = true; prefs.smsGateway = true
+                }
+                else -> ask.launch(android.Manifest.permission.RECEIVE_SMS)
+            }
+        }
     }
 }

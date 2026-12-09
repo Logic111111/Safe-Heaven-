@@ -19,6 +19,9 @@ verify_jwt = true
 # Any phone running the app can relay a stranger's packet; the packet's own HMAC is the authentication.
 [functions.mesh-relay]
 verify_jwt = false
+# The SMS provider's webhook: it cannot send a Supabase key; ?key=SMS_WEBHOOK_SECRET authenticates it.
+[functions.sms-inbound]
+verify_jwt = false
 # Live tracking page and haven dashboard: public JSON endpoints (alert UUID / haven access code authenticate).
 [functions.track]
 verify_jwt = false
