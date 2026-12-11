@@ -53,8 +53,10 @@ object BluetoothSelfTest {
         }
         delay(400)
         cb?.let { runCatching { adv.stopAdvertising(it) } }
+        val reach = if (MeshAdvertiser.hasLongRange(adapter)) " Long-range Bluetooth: yes (about 4x the reach to phones that have it too)."
+        else " Long-range Bluetooth: not on this phone (normal Bluetooth only)."
         return if (startError == null) {
-            Result(true, airplane, "Bluetooth advertising works" + if (airplane) " even in Airplane Mode." else ". Run it again with Airplane Mode on to be sure.")
+            Result(true, airplane, "Bluetooth advertising works" + (if (airplane) " even in Airplane Mode." else ". Run it again with Airplane Mode on to be sure.") + reach)
         } else {
             Result(false, airplane, "Advertising failed (code $startError).")
         }

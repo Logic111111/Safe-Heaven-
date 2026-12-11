@@ -56,6 +56,7 @@ import lk.safeheaven.core.AnomalyReason
 import lk.safeheaven.core.LatLng
 import lk.safeheaven.core.PanicEvent
 import lk.safeheaven.core.PanicState
+import lk.safeheaven.core.PanicStateMachine
 import lk.safeheaven.data.Prefs
 import android.widget.Toast
 import androidx.compose.material3.TextButton
@@ -65,6 +66,7 @@ import lk.safeheaven.ui.components.GhostButton
 import lk.safeheaven.ui.components.GlassCard
 import lk.safeheaven.ui.components.SafeMap
 import lk.safeheaven.ui.components.StatusPill
+import lk.safeheaven.ui.components.VerifySheet
 import lk.safeheaven.ui.theme.Inter
 import lk.safeheaven.ui.theme.Outfit
 import lk.safeheaven.ui.theme.Sh
@@ -79,6 +81,7 @@ fun TripActiveScreen(onClosed: () -> Unit) {
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
     // The service needs a moment to leave IDLE after start (or after being restored); only close once we've seen it active.
     var seenActive by remember { mutableStateOf(false) }
+    var verifying by remember { mutableStateOf(false) }
     LaunchedEffect(state) {
         if (state != PanicState.IDLE) seenActive = true else if (seenActive) onClosed()
     }
@@ -133,8 +136,10 @@ fun TripActiveScreen(onClosed: () -> Unit) {
                     Prefs.get(ctx).activeTripJson = null
                     Prefs.get(ctx).panicStateName = null
                     onClosed()
-                } else {
+                } else if (state == PanicState.TRIP_ACTIVE) {
                     TripBus.send(PanicEvent.TripCancelled)
+                } else {
+                    verifying = true // a check or an alarm is running: only her PIN may end it
                 }
             }
             // Small on purpose: shows the wrong-route check-in on demand.
@@ -165,6 +170,19 @@ fun TripActiveScreen(onClosed: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (verifying) {
+        VerifySheet(
+            title = stringResource(R.string.trip_end),
+            onResult = { m ->
+                verifying = false
+                PanicStateMachine.endTripEvents(TripBus.state.value, m).forEach(TripBus::send)
+                // Duress PIN: looks exactly like ending the trip, but the alarm keeps running silently.
+                onClosed()
+            },
+            onDismiss = { verifying = false },
+        )
     }
 }
 

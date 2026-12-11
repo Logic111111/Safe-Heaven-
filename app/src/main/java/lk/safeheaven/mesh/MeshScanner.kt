@@ -55,7 +55,12 @@ class MeshScanner(context: Context) {
                 .setMatchMode(ScanSettings.MATCH_MODE_AGGRESSIVE)
                 .setNumOfMatches(ScanSettings.MATCH_NUM_MAX_ADVERTISEMENT)
         }
-        if (Build.VERSION.SDK_INT >= 26) b.setLegacy(true)
+        if (MeshAdvertiser.hasLongRange(adapter)) {
+            // Also hear long-range (Coded PHY) SOS broadcasts: non-legacy scans return both kinds.
+            b.setLegacy(false).setPhy(ScanSettings.PHY_LE_ALL_SUPPORTED)
+        } else {
+            b.setLegacy(true) // phones without it keep the plain scan that works everywhere
+        }
         return b.build()
     }
 
@@ -65,7 +70,7 @@ class MeshScanner(context: Context) {
         val scanner = adapter?.bluetoothLeScanner ?: return false
         return runCatching {
             scanner.startScan(filters(), settings(), pendingIntent())
-            TripBus.log("mesh scan started (PendingIntent, screen-off capable)")
+            TripBus.log("mesh scan started (screen-off capable" + if (MeshAdvertiser.hasLongRange(adapter)) ", long range too)" else ")")
             true
         }.getOrElse {
             TripBus.log("mesh scan failed: ${it.message}")

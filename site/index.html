@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Safe Heaven: an SOS that gets out, even with no signal</title>
+  <meta name="claude:search" content="A scrolling website for Safe Heaven, an Android safety app. Visitors drag a before-and-after night street, watch the sky tear open into a particle angel, open a photo accordion, flip an ASCII padlock, run a heat-map simulation of an SOS hopping between phones, tilt a 3D parallax city, spin a spiral feature gallery and explode a wristband, then download the app. Deep purple and gold, illustrated night city.">
+
+  <meta name="description" content="Safe Heaven is a free Android safety app for women in Sri Lanka. Your SOS reaches your contacts, safe havens and volunteers over the internet, by text, or phone to phone over Bluetooth when there is no network.">
+  <meta name="theme-color" content="#150347">
+  <link rel="icon" type="image/png" href="assets/icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,300..900&family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400;700&display=swap">
+  <link rel="stylesheet" href="css/site.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#download">Skip to the download</a>
+
+<header class="bar">
+  <a class="brand" href="#top"><img src="assets/icon.png" alt="" width="40" height="40"><span>Safe Heaven</span></a>
+  <nav aria-label="Sections">
+    <a href="#routes">How it gets out</a>
+    <a href="#features">The app</a>
+    <a href="#band">Wristband</a>
+  </nav>
+  <a class="bar-cta" href="#download">Download</a>
+</header>
+
+<main id="top">
+
+  <!-- Before / after hero: the same street without and with Safe Heaven -->
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="ba" data-fx="before-after">
+      <div class="ba-layer ba-before" aria-hidden="true"></div>
+      <div class="ba-layer ba-after" aria-hidden="true"></div>
+      <div class="ba-handle" aria-hidden="true"><span></span></div>
+      <p class="ba-tag ba-tag-before" aria-hidden="true">No signal. Nobody knows.</p>
+      <p class="ba-tag ba-tag-after" aria-hidden="true">Her SOS is already out.</p>
+      <label class="ba-range">
+        <span class="sr">Slide to compare the street without and with Safe Heaven</span>
+        <input type="range" min="0" max="100" value="50">
+      </label>
+    </div>
+    <div class="hero-copy">
+      <h1 id="hero-title" class="morph">When the signal dies, your SOS doesn't.</h1>
+      <p class="lede">Safe Heaven is a free Android app for women in Sri Lanka. Press SOS and your location reaches your contacts, safe havens and volunteers nearby: over the internet, by text, or from phone to phone over Bluetooth when there is no network at all.</p>
+      <div class="actions">
+        <a class="venom" href="downloads/safe-heaven.apk" download>Download for Android</a>
+        <a class="quiet" href="#routes">See how it gets out</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Sky tear: the night splits open and the guardian forms from light -->
+  <section class="tear" aria-labelledby="tear-title">
+    <div class="tear-stage" data-fx="sky-tear">
+      <div class="heaven" aria-hidden="true">
+        <div class="rays"></div>
+        <canvas class="angel" data-fx-part="particles"></canvas>
+      </div>
+      <div class="half half-left" aria-hidden="true">
+        <div class="sky"><canvas></canvas></div>
+        <svg class="seam" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline fill="none"/></svg>
+      </div>
+      <div class="half half-right" aria-hidden="true">
+        <div class="sky"><canvas></canvas></div>
+        <svg class="seam" viewBox="0 0 100 100" preserveAspectRatio="none"><polyline fill="none"/></svg>
+      </div>
+      <div class="night-copy">
+        <p class="night-line">Most nights end fine.</p>
+        <p class="night-line">Safe Heaven is for the one that doesn't.</p>
+      </div>
+      <div class="heaven-copy">
+        <h2 id="tear-title">Help is closer than the dark makes it feel.</h2>
+        <p>Your contacts get a text with a live map. Safe havens nearby see you on their screen. Volunteers within a kilometre are alerted in seconds, and you see who is on the way.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Image accordion: the five routes an SOS takes -->
+  <section class="routes" id="routes" aria-labelledby="routes-title">
+    <div class="section-head">
+      <h2 id="routes-title">Five ways your SOS gets out</h2>
+      <p>Your phone tries them side by side and keeps trying until one gets through.</p>
+    </div>
+    <div class="accordion" data-fx="accordion">
+      <article class="panel is-open">
+        <button class="panel-head" aria-expanded="true" aria-controls="route-1"><span>Internet</span></button>
+        <div class="panel-art"><img src="assets/photos/internet.jpg" alt="" loading="lazy" decoding="async"></div>
+        <div class="panel-text" id="route-1">
+          <h3>Internet</h3>
+          <p>With data or Wi-Fi, your SOS reaches Safe Heaven in a second or two. After that, your position goes out every five seconds.</p>
+        </div>
+      </article>
+      <article class="panel">
+        <button class="panel-head" aria-expanded="false" aria-controls="route-2"><span>A phone nearby</span></button>
+        <div class="panel-art"><img src="assets/photos/nearby.jpg" alt="" loading="lazy" decoding="async"></div>
+        <div class="panel-text" id="route-2">
+          <h3>A phone nearby</h3>
+          <p>No network at all? Your phone calls out over Bluetooth. Any phone with Safe Heaven within earshot passes it on, and you get a receipt when it has reached us.</p>
+        </div>
+      </article>
+      <article class="panel">
+        <button class="panel-head" aria-expanded="false" aria-controls="route-3"><span>Long-range Bluetooth</span></button>
+        <div class="panel-art"><img src="assets/photos/longrange.jpg" alt="" loading="lazy" decoding="async"></div>
+        <div class="panel-text" id="route-3">
+          <h3>Long-range Bluetooth</h3>
+          <p>Phones with Bluetooth 5 long range call out about four times as far. Phones without it still hear the normal call.</p>
+        </div>
+      </article>
+      <article class="panel">
+        <button class="panel-head" aria-expanded="false" aria-controls="route-4"><span>A text to Safe Heaven</span></button>
+        <div class="panel-art"><img src="assets/photos/text.jpg" alt="" loading="lazy" decoding="async"></div>
+        <div class="panel-text" id="route-4">
+          <h3>A text to Safe Heaven</h3>
+          <p>Signal but no data? Your phone texts a signed code to Safe Heaven's number. If the text fails, it goes again the moment your signal comes back.</p>
+        </div>
+      </article>
+      <article class="panel">
+        <button class="panel-head" aria-expanded="false" aria-controls="route-5"><span>Texts to your contacts</span></button>
+        <div class="panel-art"><img src="assets/photos/contacts.jpg" alt="" loading="lazy" decoding="async"></div>
+        <div class="panel-text" id="route-5">
+          <h3>Texts to your contacts</h3>
+          <p>Your circle gets a text straight away with your last known spot, then a sharper map pin as soon as GPS locks on.</p>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- ASCII animation: what a stranger's phone carries -->
+  <section class="locked" aria-labelledby="locked-title">
+    <div class="locked-copy">
+      <h2 id="locked-title">A stranger's phone can carry it. It can't read it.</h2>
+      <p>Every SOS is a 27-byte packet, locked with a key that only your phone and Safe Heaven hold. Phones nearby pass it on without seeing where you are, and a packet that was faked or changed on the way is thrown out.</p>
+      <div class="switch" role="group" aria-label="Show the packet as">
+        <button type="button" aria-pressed="true" data-view="stranger">What a phone nearby sees</button>
+        <button type="button" aria-pressed="false" data-view="server">What Safe Heaven sees</button>
+      </div>
+    </div>
+    <div class="ascii" data-fx="ascii" aria-hidden="true">
+      <pre class="ascii-rain"></pre>
+      <pre class="ascii-lock"></pre>
+    </div>
+  </section>
+
+  <!-- Heat map: a simulation of an SOS hopping between phones -->
+  <section class="reach" aria-labelledby="reach-title">
+    <div class="reach-copy">
+      <h2 id="reach-title">Watch an SOS travel with no network</h2>
+      <p>Tap the map to press SOS. Each phone that hears it passes it on, up to five times, until one with internet hands it to Safe Heaven. The glow shows where it travelled.</p>
+      <div class="switch" role="group" aria-label="Bluetooth range">
+        <button type="button" aria-pressed="true" data-range="normal">Normal Bluetooth</button>
+        <button type="button" aria-pressed="false" data-range="long">Long-range Bluetooth</button>
+      </div>
+      <p class="reach-status" aria-live="polite">Tap anywhere on the map to send an SOS.</p>
+      <p class="fine">A simulation with made-up phones. It shows no real people or places.</p>
+    </div>
+    <div class="reach-map" data-fx="heatmap">
+      <canvas aria-label="Simulation map. Tap to send an SOS." role="img"></canvas>
+    </div>
+  </section>
+
+  <!-- 3D parallax: the three circles that answer -->
+  <section class="havens" aria-labelledby="havens-title">
+    <div class="parallax" data-fx="parallax" aria-hidden="true">
+      <div class="plx-stage"></div>
+    </div>
+    <div class="havens-copy">
+      <h2 id="havens-title">Three circles answer at once</h2>
+      <dl>
+        <div><dt>Your contacts</dt><dd>A text with your live location, then a precise pin when GPS has you.</dd></div>
+        <div><dt>Safe havens</dt><dd>Police posts, pharmacies, hospitals and shops that see an SOS nearby on their screen the moment it is sent.</dd></div>
+        <div><dt>Volunteers</dt><dd>Members within 1 km get an alert in seconds and can tell you they are on the way.</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- Spiral gallery: everything in the app -->
+  <section class="features" id="features" aria-labelledby="features-title">
+    <div class="features-stage">
+      <div class="features-copy">
+        <h2 id="features-title">Everything in your pocket</h2>
+        <p>Scroll, or drag the spiral.</p>
+      </div>
+      <div class="spiral" data-fx="spiral">
+        <ul class="helix">
+          <li class="card c-rose"><div class="screen"><span class="glyph g-sos"></span><h3>SOS</h3><p>One press, or three presses of the power button, even with the screen off.</p></div></li>
+          <li class="card c-gold"><div class="screen"><span class="glyph g-plate"></span><h3>Trip Guard</h3><p>Photograph the taxi's number plate. The app reads it and watches your route.</p></div></li>
+          <li class="card c-orchid"><div class="screen"><span class="glyph g-check"></span><h3>Safety check</h3><p>If your trip goes off route, the app asks if you are OK. No answer, and the alarm goes out.</p></div></li>
+          <li class="card c-mist"><div class="screen"><span class="glyph g-pin"></span><h3>Duress PIN</h3><p>A second PIN that looks like it cancels the alarm, but quietly keeps it going.</p></div></li>
+          <li class="card c-rose"><div class="screen"><span class="glyph g-box"></span><h3>Black Box</h3><p>Records sound and photos into a sealed evidence log. Any change to it shows.</p></div></li>
+          <li class="card c-gold"><div class="screen"><span class="glyph g-call"></span><h3>Fake call</h3><p>Your phone rings with a call you can answer, so you have a reason to leave.</p></div></li>
+          <li class="card c-orchid"><div class="screen"><span class="glyph g-haven"></span><h3>Safe havens</h3><p>See the nearest open police posts, pharmacies, hospitals and shops.</p></div></li>
+          <li class="card c-mist"><div class="screen"><span class="glyph g-hands"></span><h3>Volunteers</h3><p>Choose to help others: get alerted to an SOS within 1 km and answer that you are coming.</p></div></li>
+          <li class="card c-rose"><div class="screen"><span class="glyph g-cloud"></span><h3>Cloud copy</h3><p>Evidence is kept in the cloud. Get it back with your fingerprint and a recovery code.</p></div></li>
+          <li class="card c-gold"><div class="screen"><span class="glyph g-battery"></span><h3>Low battery</h3><p>If your battery runs low during a trip or SOS, your contacts get your last location.</p></div></li>
+          <li class="card c-orchid"><div class="screen"><span class="glyph g-link"></span><h3>Live link</h3><p>Your contacts follow you on a map in any browser. No app needed on their side.</p></div></li>
+          <li class="card c-mist"><div class="screen"><span class="glyph g-lang"></span><h3>Your language</h3><p>Use the app in English, Sinhala or Tamil.</p></div></li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- Exploded view: SafeBand -->
+  <section class="band" id="band" aria-labelledby="band-title">
+    <div class="band-stage" data-fx="exploded">
+      <div class="band-copy">
+        <h2 id="band-title">SafeBand: SOS without reaching for your phone</h2>
+        <p>A wristband with one button. Press it and your phone raises the SOS over Bluetooth, even from inside a bag. The band buzzes back so you know it went out.</p>
+        <ul class="parts">
+          <li data-part="0"><strong>SOS button</strong> One press raises the alarm.</li>
+          <li data-part="1"><strong>Top shell</strong> Low and smooth, so it passes as a plain band.</li>
+          <li data-part="2"><strong>ESP32-C3 board</strong> Keeps a Bluetooth link to your phone.</li>
+          <li data-part="3"><strong>Vibration motor</strong> Buzzes when your SOS has been sent.</li>
+          <li data-part="4"><strong>Status light</strong> Shows the band is awake.</li>
+          <li data-part="5"><strong>USB-C power</strong> Runs from a charger or power bank.</li>
+          <li data-part="6"><strong>Strap</strong> Soft, adjustable, worn like any band.</li>
+        </ul>
+      </div>
+      <div class="exploded" aria-hidden="true">
+        <div class="iso"></div>
+        <svg class="leaders"></svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- Download -->
+  <section class="download" id="download" aria-labelledby="download-title">
+    <img class="download-icon" src="assets/icon.png" alt="" width="128" height="128">
+    <h2 id="download-title">Get Safe Heaven</h2>
+    <p class="download-meta">Free for Android 10 and newer. In English, Sinhala and Tamil.</p>
+    <a class="venom venom-big" href="downloads/safe-heaven.apk" download>Download the app</a>
+    <ol class="steps">
+      <li>Open the file you downloaded.</li>
+      <li>If Android asks, allow your browser to install apps.</li>
+      <li>If Play Protect warns about an unknown app, tap More details, then Install anyway.</li>
+      <li>Open Safe Heaven and add your contacts and a PIN.</li>
+    </ol>
+    <div class="now">
+      <p>In danger right now?</p>
+      <a href="tel:119">Call police on 119</a>
+      <a href="tel:1938">Women's helpline 1938</a>
+    </div>
+    <div class="existing">
+      <p>Got a live tracking link from someone's Safe Heaven, or run a safe haven?</p>
+      <!-- The existing Safe Heaven web app: live tracking page and safe-haven sign-in. -->
+      <a href="https://safeheavenlk.netlify.app/">Open the Safe Heaven web app</a>
+    </div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p>Safe Heaven, 2026</p>
+  <p class="credits">Photos on Unsplash by
+    <a href="https://unsplash.com/@akshar_dave">Akshar Dave</a>,
+    <a href="https://unsplash.com/@12tan34">Tan Kaninthanond</a>,
+    <a href="https://unsplash.com/@mrmrt113">Fawazlul Rizqi</a>,
+    <a href="https://unsplash.com/@jslate01">Joshua Slate</a> and
+    <a href="https://unsplash.com/@vuoncog">Nguyen Vuong</a>.</p>
+</footer>
+
+<!-- Liquid distortion filter shared by the photos and the hero -->
+<svg class="defs" aria-hidden="true" width="0" height="0">
+  <filter id="liquid" x="-10%" y="-10%" width="120%" height="120%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.008 0.014" numOctaves="2" seed="3" result="noise"/>
+    <feDisplacementMap in="SourceGraphic" in2="noise" scale="0" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <filter id="liquid-hero" x="-5%" y="-5%" width="110%" height="110%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.004 0.009" numOctaves="2" seed="7" result="noise"/>
+    <feDisplacementMap in="SourceGraphic" in2="noise" scale="0" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <filter id="goo">
+    <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur"/>
+    <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="goo"/>
+    <feComposite in="SourceGraphic" in2="goo" operator="atop"/>
+  </filter>
+</svg>
+</body>
+</html>

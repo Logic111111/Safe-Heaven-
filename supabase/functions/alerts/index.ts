@@ -20,6 +20,12 @@ Deno.serve(async (req) => {
   const b = await req.json();
   if (b.alert_id && b.resolve === true) {
     const { error } = await db.from("alerts").update({ status: "resolved" }).eq("id", b.alert_id).eq("user_id", me.id);
+    // Relays (Bluetooth, SMS gateway) open her SOS under a server-made id her phone never learns: close those copies
+    // too, or havens keep seeing "needs help". A broadcast still running reopens one with its next packet.
+    if (!error) {
+      await db.from("alerts").update({ status: "resolved" }).eq("user_id", me.id)
+        .in("source", ["mesh", "sms"]).is("trip_id", null).in("status", ["silent", "active"]);
+    }
     if (b.trip_id) await db.from("trips").update({ status: "cancelled" }).eq("id", b.trip_id).eq("user_id", me.id);
     return error ? json({ error: error.message }, 500) : json({ alert_id: b.alert_id, resolved: true });
   }

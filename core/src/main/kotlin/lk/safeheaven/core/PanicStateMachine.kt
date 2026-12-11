@@ -130,5 +130,21 @@ class PanicStateMachine(
 
     companion object {
         const val SAFETY_CHECK_COUNTDOWN_S = 30
+
+        /**
+         * "End trip" while a safety check or an alarm is running asks for her PIN; these are the events to send.
+         * Real PIN: the check is answered or the alarm resolved, and the trip ends. Duress PIN: a check turns into
+         * the silent alarm and a running alarm carries on. The screen closes either way, so both look the same.
+         */
+        fun endTripEvents(state: PanicState, match: PinVault.Match): List<PanicEvent> = when (match) {
+            PinVault.Match.REAL -> when (state) {
+                PanicState.IDLE -> emptyList()
+                PanicState.TRIP_ACTIVE -> listOf(PanicEvent.TripCancelled)
+                PanicState.SAFETY_CHECK -> listOf(PanicEvent.RealPinEntered, PanicEvent.TripCancelled)
+                else -> listOf(PanicEvent.Resolved)
+            }
+            PinVault.Match.DURESS -> if (state == PanicState.SAFETY_CHECK) listOf(PanicEvent.DuressPinEntered) else emptyList()
+            PinVault.Match.NONE -> emptyList()
+        }
     }
 }

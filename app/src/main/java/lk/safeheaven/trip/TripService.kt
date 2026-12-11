@@ -147,6 +147,8 @@ class TripService : Service() {
         TripBus.setState(t.to)
         prefs.panicStateName = t.to.name
         t.effects.forEach { run(it) }
+        // "End trip" otherwise leaves the trip "active" on the server for good.
+        if (event == PanicEvent.TripCancelled || event == PanicEvent.ForceEnded) markTrip("cancelled")
         if (t.to == PanicState.IDLE) shutDown()
     }
 
@@ -295,11 +297,16 @@ class TripService : Service() {
         if (s?.alertId != null) prefs.pendingResolves = prefs.pendingResolves + "${s.alertId}:${s.tripId}"
     }
 
-    private fun sendArrived() {
+    private fun markTrip(status: String) {
         val s = session ?: return
         scope.launch(Dispatchers.IO) {
-            if (api.configured) runCatching { api.setTripStatus(s.tripId, "arrived") }
+            if (api.configured) runCatching { api.setTripStatus(s.tripId, status) }
         }
+    }
+
+    private fun sendArrived() {
+        val s = session ?: return
+        markTrip("arrived")
         SmsFallback.text(this, "Arrived safely", "${prefs.name.ifBlank { "Your contact" }} arrived safely (vehicle ${s.plate}).", null, null)
         TripBus.log("Arrived safely sent to contacts")
     }

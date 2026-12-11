@@ -6,7 +6,7 @@ Storage, Realtime, Edge Functions). No cross-platform wrappers.
 ```
 core/        pure-Kotlin logic, unit-tested on the JVM (63 tests)
   PanicStateMachine   6 states: IDLE, TRIP_ACTIVE, SAFETY_CHECK, SILENT_PANIC, ALERT_SENT, MESH_MODE
-  TripWatcher         off-route x3 / ETA +50% / stationary 5 min / arrival <100 m
+  TripWatcher         off-route x3 / ETA +50% / stationary 5 min / arrival <150 m
   PlateNormalizer     Sri Lankan plate rules + OCR O/0 I/1 B/8 fixes
   MeshPacket          27-byte BLE packet, AES-128-CTR + HMAC-SHA256[0..3]
   EvidenceChain       h0 = SHA256(photo), hn = SHA256(h(n-1)||chunk||n||t||GPS||alertId)
@@ -59,6 +59,7 @@ Until then those items stay queued on the phone and upload automatically the nex
 | **Sinhala / Tamil** | Settings, Language (or Android 13+ per-app language). Texts to contacts stay English. Translations need a native speaker's check. | `res/values-si`, `res/values-ta` |
 | **Signed receipts** | The `evidence` function signs every receipt (ECDSA P-256); My Vault shows "Server-signed receipts verified". | `_shared/receipt.ts`, `core/ReceiptSignature` |
 | **Verify arrival** | Testing tools / trip screen: ends a normal trip as arrived ("arrived safely" text) only when a fresh GPS fix (under 60 s old, accurate to 100 m) is within 150 m of the destination; otherwise says how far away she is. | `core/ArrivalCheck`, `TripService.verifyArrival` |
+| **End trip during an alarm** | On the trip screen, while a safety check or an alarm runs, "End trip" asks for her PIN (or fingerprint). Real PIN: the check is answered or the alarm resolved, and the trip ends. Duress PIN: the screen closes just the same, but the alarm keeps running (a check becomes the silent alarm). Wrong PIN: try again. | `PanicStateMachine.endTripEvents`, `TripActiveScreen` |
 | **Force end trip** | Testing tools (and a small button on the trip screen while they're unlocked): ends a trip from any state, even mid-alarm, without the "arrived safely" text. Resolves the alert on the server. | `PanicEvent.ForceEnded`, `TripService.forceEnd` |
 | **Tamper demo** | Testing tools: "Alter the newest vault item" flips one byte; My Vault turns red ("Changed at item n"). Press again to undo. | `EvidenceStore.tamperToggle` |
 

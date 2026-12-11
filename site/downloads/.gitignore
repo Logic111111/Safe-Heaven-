@@ -1,0 +1,2 @@
+# The app file is built separately and copied in at deploy time; never commit it
+*.apk
