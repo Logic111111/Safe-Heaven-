@@ -88,6 +88,50 @@ update alerts set status = 'resolved' where id = 'ALERT-ID';
 
 ## Safe havens
 
+### Add a new safe haven
+1. Get the position: in Google Maps, right-click the exact door of the place and click the first line (two numbers,
+   e.g. `6.92710, 79.86120`). It is copied as **latitude, longitude**.
+2. Paste into the query below. `st_makepoint` takes **longitude first**, so the numbers swap places.
+3. Run it. It returns the haven's dashboard **code**: give it to the staff, who sign in at
+   https://safeheavenlk.netlify.app/haven.
+```sql
+insert into safe_havens (name, type, location, opening_hours, verified)
+values (
+  'Pharmacy, Duplication Road',                                  -- shown to her and on the dashboard
+  'pharmacy',                                                    -- pharmacy, hospital, police, shop ...
+  st_setsrid(st_makepoint(79.86120, 6.92710), 4326)::geography,  -- (LONGITUDE, LATITUDE)
+  '{"always": true}',                                            -- or set hours, see below
+  true                                                           -- only verified havens are ever used
+)
+returning id, name, access_code;
+```
+It works at once: no app rebuild and no deploy. Every SOS raised from then on pages it if it is **open** and within
+300 m (1 km when nothing is closer), and her SOS screen lists it among the nearest havens within 5 km.
+
+**Opening hours.** Day keys are `mon tue wed thu fri sat sun`, Sri Lanka time. A day can have several slots (a lunch
+break), `"24:00"` means midnight, and a day that is missing counts as closed. For a place open past midnight, put the
+early hours on the next day, as Saturday and Sunday show here:
+```json
+{"tz":"Asia/Colombo",
+ "mon":[["08:00","20:00"]], "tue":[["08:00","20:00"]], "wed":[["08:00","20:00"]], "thu":[["08:00","20:00"]],
+ "fri":[["08:00","12:00"],["14:00","22:00"]],
+ "sat":[["09:00","24:00"]], "sun":[["00:00","02:00"]]}
+```
+
+**Check it** (open now? would an SOS at its own door page it?):
+```sql
+select name, haven_is_open(opening_hours) as open_now from safe_havens where name = 'Pharmacy, Duplication Road';
+select * from nearby_havens(6.92710, 79.86120, 300);   -- (LATITUDE, LONGITUDE) here, the usual order
+```
+
+**Change or remove one.** Switch it off rather than deleting it, so past alerts keep their record:
+```sql
+update safe_havens set opening_hours = '{"always": true}' where name = 'Pharmacy, Duplication Road';
+update safe_havens set verified = false where name = 'Pharmacy, Duplication Road';     -- no longer used
+update safe_havens set access_code = upper(substr(md5(gen_random_uuid()::text), 1, 8))
+where name = 'Pharmacy, Duplication Road' returning access_code;                       -- new code, old one stops working
+```
+
 ### All havens: open now, code, position, hours
 ```sql
 select name, type, verified, haven_is_open(opening_hours) as open_now, access_code,
