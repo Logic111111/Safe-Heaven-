@@ -2,7 +2,7 @@ package lk.safeheaven.core
 
 /**
  * Manual "I've arrived": only accepted when a recent, accurate GPS fix puts her near the destination.
- * Wider than the automatic 100 m arrival because geocoded addresses are often off by a building or two.
+ * 150 m, like the automatic arrival, because geocoded addresses and dropped pins are often off by a building or two.
  */
 object ArrivalCheck {
     const val RADIUS_M = 150.0

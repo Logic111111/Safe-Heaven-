@@ -54,9 +54,27 @@ class TripWatcherTest {
         }
     }
 
-    @Test fun `within 100 m of the destination is arrival`() {
-        val w = TripWatcher(dest, t0, 600, { false })
-        assertEquals(TripWatcher.Verdict.Arrived, w.onFix(Fix(6.9005, 79.8600, t0)))
+    @Test fun `a late check answered with the real PIN is asked again only after five more minutes`() {
+        val w = TripWatcher(dest, t0, 600, { true })
+        val late = Fix(6.93, 79.86, t0 + 901_000)
+        assertEquals(TripWatcher.Verdict.Anomaly(AnomalyReason.LATE_ETA), w.onFix(late))
+        w.resetAfterCheck(late)
+        assertEquals(TripWatcher.Verdict.Ok, w.onFix(Fix(6.931, 79.86, t0 + 906_000))) // the very next fix
+        assertEquals(TripWatcher.Verdict.Ok, w.onFix(Fix(6.932, 79.86, t0 + 901_000 + 299_000)))
+        assertEquals(TripWatcher.Verdict.Anomaly(AnomalyReason.LATE_ETA), w.onFix(Fix(6.933, 79.86, t0 + 901_000 + 301_000)))
+    }
+
+    @Test fun `arriving after a late check still ends the trip`() {
+        val w = TripWatcher(dest, t0, 600, { true })
+        val late = Fix(6.93, 79.86, t0 + 901_000)
+        w.onFix(late)
+        w.resetAfterCheck(late)
+        assertEquals(TripWatcher.Verdict.Arrived, w.onFix(Fix(6.9005, 79.8600, t0 + 1_000_000)))
+    }
+
+    @Test fun `within 150 m of the destination is arrival, 160 m is not`() {
+        assertEquals(TripWatcher.Verdict.Arrived, TripWatcher(dest, t0, 600, { true }).onFix(Fix(6.90126, 79.8600, t0))) // ~140 m
+        assertEquals(TripWatcher.Verdict.Ok, TripWatcher(dest, t0, 600, { true }).onFix(Fix(6.90145, 79.8600, t0)))      // ~161 m
     }
 
     @Test fun `stationary at the destination is arrival, not a stationary anomaly`() {

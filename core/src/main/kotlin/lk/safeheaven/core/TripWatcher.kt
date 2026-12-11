@@ -6,8 +6,10 @@ package lk.safeheaven.core
  * Time comes from [Fix.timeMs], not the wall clock, so a GPX replay (which stamps virtual time)
  * exercises exactly the same code path as live GPS.
  *
- * @param isOnRoute abstraction over `PolyUtil.isLocationOnEdge(point, route, true, 150.0)` so the
+ * @param isOnRoute abstraction over `PolyUtil.isLocationOnPath(point, route, true, 150.0)` so the
  *        rules are testable on the JVM; the app injects the real PolyUtil call.
+ * @param arrivalRadiusM same as the manual "I've arrived" check: a dropped pin can sit ~100 m off the road.
+ * @param lateRecheckMs after she answers a check with the Real PIN, how long before lateness is asked about again.
  */
 class TripWatcher(
     private val destination: LatLng,
@@ -18,7 +20,8 @@ class TripWatcher(
     private val lateFactor: Double = 1.5,
     private val stationaryMs: Long = 5 * 60_000L,
     private val stationaryRadiusM: Double = 25.0,
-    private val arrivalRadiusM: Double = 100.0,
+    private val arrivalRadiusM: Double = ArrivalCheck.RADIUS_M,
+    private val lateRecheckMs: Long = 5 * 60_000L,
 ) {
     sealed interface Verdict {
         data object Ok : Verdict
@@ -28,6 +31,7 @@ class TripWatcher(
 
     private var offRouteStreak = 0
     private var anchor: Fix? = null
+    private var lateAtMs = startTimeMs + (etaSeconds * 1000L * lateFactor).toLong()
 
     fun onFix(fix: Fix): Verdict {
         if (Geo.distanceM(fix.lat, fix.lon, destination.lat, destination.lon) <= arrivalRadiusM) {
@@ -40,7 +44,7 @@ class TripWatcher(
             return Verdict.Anomaly(AnomalyReason.OFF_ROUTE)
         }
 
-        if (fix.timeMs - startTimeMs > etaSeconds * 1000L * lateFactor) {
+        if (fix.timeMs > lateAtMs) {
             return Verdict.Anomaly(AnomalyReason.LATE_ETA)
         }
 
@@ -54,9 +58,14 @@ class TripWatcher(
         return Verdict.Ok
     }
 
-    /** After the user answers a check with the Real PIN, restart the stationary/off-route clocks. */
+    /**
+     * After the user answers a check with the Real PIN, restart the stationary/off-route clocks and give her
+     * [lateRecheckMs] before asking about lateness again: otherwise it re-fires on the very next fix, until one
+     * check goes unanswered and the alarm starts before she can arrive.
+     */
     fun resetAfterCheck(lastFix: Fix?) {
         offRouteStreak = 0
         anchor = lastFix
+        if (lastFix != null) lateAtMs = maxOf(lateAtMs, lastFix.timeMs + lateRecheckMs)
     }
 }

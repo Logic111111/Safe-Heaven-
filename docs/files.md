@@ -39,7 +39,7 @@ Plain Kotlin, so it runs and is tested on any computer. The app calls into it.
 | `Geo.kt` | The basic types: `LatLng` (a point), `Fix` (one GPS reading), distance in metres, and reading Google's encoded route lines. |
 | `MeshPacket.kt` **(start here)** | The 27-byte Bluetooth SOS packet: its layout, AES-128-CTR encryption, the HMAC signature, and the delivery receipt (ACK). |
 | `PanicStateMachine.kt` **(start here)** | The six trip states (IDLE, TRIP_ACTIVE, SAFETY_CHECK, SILENT_PANIC, ALERT_SENT, MESH_MODE) and what moves between them. |
-| `TripWatcher.kt` | The three danger rules on a trip: off route 3 times, 50% past arrival time, not moving for 5 minutes. Also arrival within 100 m. |
+| `TripWatcher.kt` | The three danger rules on a trip: off route 3 times, 50% past arrival time, not moving for 5 minutes. Also arrival within 150 m, and after she answers a late check, 5 more minutes before asking again. |
 | `PinVault.kt` | Hashes the Real PIN and the Duress PIN (salted PBKDF2) and checks them in exactly the same time, so nobody can tell which one was typed. |
 | `EvidenceChain.kt` | The tamper-proof chain: each audio or photo piece is hashed together with the one before it. |
 | `ReceiptSignature.kt` | Checks the server's ECDSA signature on each evidence receipt. |

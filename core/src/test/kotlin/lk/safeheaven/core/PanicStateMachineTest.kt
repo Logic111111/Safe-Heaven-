@@ -131,4 +131,26 @@ class PanicStateMachineTest {
     }
 
     @Test fun `exactly six states`() = assertEquals(6, PanicState.entries.size)
+
+    private val checkAndAlarms = listOf(PanicState.SAFETY_CHECK, PanicState.SILENT_PANIC, PanicState.ALERT_SENT, PanicState.MESH_MODE)
+
+    @Test fun `End trip with the real PIN ends a check or any alarm`() {
+        for (s in checkAndAlarms) {
+            val m = PanicStateMachine(s)
+            PanicStateMachine.endTripEvents(s, PinVault.Match.REAL).forEach { assertTrue(m.handle(it).accepted, "$it from $s") }
+            assertEquals(PanicState.IDLE, m.state, "from $s")
+        }
+    }
+
+    @Test fun `End trip with the duress PIN never stops the alarm`() {
+        for (s in checkAndAlarms) {
+            val m = PanicStateMachine(s)
+            PanicStateMachine.endTripEvents(s, PinVault.Match.DURESS).forEach { m.handle(it) }
+            assertTrue(m.state in listOf(PanicState.SILENT_PANIC, PanicState.ALERT_SENT, PanicState.MESH_MODE), "from $s: ${m.state}")
+        }
+    }
+
+    @Test fun `End trip with a wrong PIN changes nothing`() {
+        for (s in checkAndAlarms) assertTrue(PanicStateMachine.endTripEvents(s, PinVault.Match.NONE).isEmpty())
+    }
 }
